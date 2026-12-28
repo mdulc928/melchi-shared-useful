@@ -117,6 +117,20 @@ test('updates its copy and unedited skills, and never goes back a version', asyn
 	assert.equal(cli('staged'), shipped('staged'));
 });
 
+test('knows its own Windows launcher by another spelling of its folder', async (t) => {
+	const host = { ...computer(t), windows: true };
+	const other = path.join(host.home, 'other-name');
+	fs.symlinkSync(path.join(host.home, 'roaming'), other, 'junction');
+	const cli = path.join(host.home, 'roaming/staged/cli/staged');
+	write(cli, 'old');
+	const launcher = path.join(host.home, 'roaming/staged/bin/staged.cmd');
+	const engine = path.join(other, 'staged', 'cli', 'staged');
+	write(launcher, `@echo off\r\n"${process.execPath}" "${engine}" %*\r\n`);
+	await setUp(host);
+	assert.equal(fs.readFileSync(cli, 'utf8'), fs.readFileSync(path.join(bundle, 'staged'), 'utf8'));
+	assert.ok(fs.readFileSync(launcher, 'utf8').includes(engine));
+});
+
 test('says what is missing without Python', async (t) => {
 	const host = computer(t);
 	host.env.PATH = path.join(host.home, 'empty');

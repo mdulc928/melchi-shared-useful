@@ -79,21 +79,38 @@ function onPath({ env, windows }) {
 }
 
 /**
- * Whether a command runs the copy this module manages.
- * @param {string} command
- * @param {Host} host
+ * Whether two paths lead to the same file. Compared on disk, because Windows has short and long names for one folder.
+ * @param {string} a
+ * @param {string} b
  */
-function isManaged(command, host) {
-	const { cli } = places(host);
-	// A Windows launcher names its CLI, and may name someone's own checkout.
-	if (host.windows)
-		return String(read(command) || '').includes(path.join(cli, 'staged').replace(/%/g, '%%'));
+function isSame(a, b) {
 	try {
-		return fs.realpathSync(command) === fs.realpathSync(path.join(cli, 'staged'));
+		return fs.realpathSync.native(a) === fs.realpathSync.native(b);
 	} catch {
 		return false;
 	}
 }
+
+/**
+ * The Python and the CLI a Windows launcher runs, or nothing when it is not one `staged install-launcher` wrote.
+ * @param {string} command
+ */
+function launcher(command) {
+	const [, python, engine] = /^"(.+)" "(.+)" %\*/m.exec(String(read(command) || '')) || [];
+	const plain = (/** @type {string} */ text) => text.replace(/%%/g, '%');
+	return python ? { python: plain(python), engine: plain(engine) } : undefined;
+}
+
+/**
+ * Whether a command runs the copy this module manages.
+ * @param {string} command
+ * @param {Host} host
+ */
+const isManaged = (command, host) =>
+	isSame(
+		(host.windows && launcher(command)?.engine) || command,
+		path.join(places(host).cli, 'staged')
+	);
 
 /**
  * @param {string} command
@@ -164,7 +181,11 @@ async function setUp(host) {
 	const own = onPath(host);
 	if ((own && !isManaged(own, host)) || !fs.existsSync(path.join(host.bundle, 'staged')))
 		return undefined;
-	if (host.windows && fs.existsSync(command) && !isManaged(command, host)) return { command, bin };
+	if (host.windows && fs.existsSync(command) && !isManaged(command, host)) {
+		// Someone's own launcher, unless the CLI it runs is gone.
+		const engine = launcher(command)?.engine;
+		if (!engine || fs.existsSync(engine)) return { command, bin };
+	}
 	const python = await findPython(host);
 
 	const changed = filesIn(host.bundle).filter((file) => {
@@ -185,7 +206,8 @@ async function setUp(host) {
 	}
 
 	if (host.windows) {
-		if (!fs.existsSync(command))
+		// It names a Python, which an upgrade may have removed.
+		if (!isManaged(command, host) || !fs.existsSync(launcher(command)?.python || ''))
 			await execute(python, [path.join(cli, 'staged'), 'install-launcher'], host);
 	} else {
 		// Terminals outside the editor find it here when this folder is on their PATH. Whatever is there already stays.
