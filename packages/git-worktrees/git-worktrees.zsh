@@ -1,9 +1,14 @@
 #!/usr/bin/env zsh
 # ==============================================================================
 # Git Worktree Workspace Management (git-worktrees)
-# Persistent "workspace N" allocation with local-only dummy branches.
+# Persistent "<repo> workspace N" allocation with local-only dummy branches.
 # ==============================================================================
 
+# to help with keeping my branch up to date
+function gitup(){
+  git fetch origin
+  git rebase "origin/$(_git_default_branch)"
+}
 # Resolve the current git repo's root and worktree folder.
 # Sets MAIN_REPO and WORKTREE_FOLDER. Fails if not in a git repo.
 function _git_repo_info() {
@@ -36,11 +41,11 @@ function _git_fetch_and_checkout() {
   local branch_name=$1
   local verbose=$2
   local base_branch=$3
-  
+
   if [ -z "$base_branch" ]; then
     base_branch="origin/$(_git_default_branch)"
   fi
-  
+
   if [ "$verbose" = "1" ]; then
     git fetch origin # download latest refs from remote
     if git show-ref --verify --quiet "refs/remotes/origin/$branch_name"; then # if branch exists on remote
@@ -65,8 +70,8 @@ function _git_fetch_and_checkout() {
   fi
 }
 
-# Checkout a branch into a worktree workspace. Uses persistent "workspace N" folders
-# with local-only dummy branches. Reuses free workspaces or creates new ones as needed. 
+# Checkout a branch into a worktree workspace. Uses persistent "<repo> workspace N" folders
+# with local-only dummy branches. Reuses free workspaces or creates new ones as needed.
 # Options:
 #   -v, --verbose           Show verbose output
 #   -s, --source <branch>   Base new branch on specified branch
@@ -74,11 +79,14 @@ function _git_fetch_and_checkout() {
 function gitmkwt() {
   local MAIN_REPO WORKTREE_FOLDER
   _git_repo_info || return 1
+  local repo_name=$(basename "$MAIN_REPO")
   local CURRENT_BRANCH=$(git branch --show-current 2>/dev/null)
   local verbose=0
   local BASE_BRANCH=""
   local BRANCH_NAME=""
-  
+  local workspace_prefix="$WORKTREE_FOLDER/$repo_name workspace "
+  local old_prefix="$WORKTREE_FOLDER/workspace " # before folders were named after the repo
+
   # Parse arguments
   while [ $# -gt 0 ]; do
     case "$1" in
@@ -111,17 +119,59 @@ function gitmkwt() {
   # Prune any stale worktree metadata where folders were deleted
   git worktree prune 2>/dev/null
 
-  # Check if branch is already checked out in a worktree
-  local existing_worktree=$(git worktree list | grep "\\[$BRANCH_NAME\\]" | sed -E 's/[[:space:]]+[a-f0-9]+[[:space:]]+\[.*\]$//')
-  
+  local wt_path="" wt_branch=""
+  local existing_worktree=""
+  local free_workspace_path=""
+
+  local note_worktree_entry() {
+    if [ -z "$wt_path" ] || [ -z "$wt_branch" ]; then
+      return 0
+    fi
+    if [ -z "$existing_worktree" ] && [[ "$wt_branch" == "$BRANCH_NAME" ]]; then
+      existing_worktree=$wt_path
+    fi
+    if [ -z "$free_workspace_path" ]; then
+      if [[ "$wt_path" == "$MAIN_REPO" ]] && [[ "$wt_branch" == "dummy" ]]; then
+        free_workspace_path=$wt_path
+      elif [[ "$wt_path" == "$workspace_prefix"* || "$wt_path" == "$old_prefix"* ]] && [[ "$wt_branch" =~ ^dummy-[0-9]+$ ]]; then
+        free_workspace_path=$wt_path
+      fi
+    fi
+  }
+
+  while IFS= read -r line || [ -n "$line" ]; do
+    case $line in
+      (worktree\ *)
+        note_worktree_entry
+        wt_path=${line#worktree }
+        wt_branch=""
+        ;;
+      (branch\ refs/heads/*)
+        wt_branch=${line#branch refs/heads/}
+        ;;
+      ('')
+        note_worktree_entry
+        wt_path=""
+        wt_branch=""
+        ;;
+    esac
+  done < <(git worktree list --porcelain 2>/dev/null)
+  note_worktree_entry
+
   if [ -n "$existing_worktree" ]; then
     if [ -d "$existing_worktree" ]; then
       [ "$verbose" = "1" ] && echo "Branch '$BRANCH_NAME' is already checked out at: $existing_worktree"
       cd "$existing_worktree" || return 1
       return 0
     fi
-    # If the folder was removed from disk, prune stale entry
     git worktree prune 2>/dev/null
+    existing_worktree=""
+  fi
+
+  # Already on a dummy workspace — only switch branch; no worktree allocation.
+  if [[ "$CURRENT_BRANCH" == "dummy" ]] || [[ "$CURRENT_BRANCH" =~ ^dummy-[0-9]+$ ]]; then
+    _git_fetch_and_checkout "$BRANCH_NAME" "$verbose" "$BASE_BRANCH"
+    return 0
   fi
 
   local default_branch=$(_git_default_branch)
@@ -131,7 +181,7 @@ function gitmkwt() {
   [ ! -d "$WORKTREE_FOLDER" ] && mkdir -p "$WORKTREE_FOLDER"
 
   # Fail-safe: For any existing workspace folder, ensure its dummy branch exists
-  for dir in "$WORKTREE_FOLDER"/workspace\ *(/N); do
+  for dir in "$workspace_prefix"*(/N) "$old_prefix"*(/N); do
     if [ -d "$dir" ]; then
       local num=$(echo "$dir" | grep -o 'workspace [0-9]*' | grep -o '[0-9]*')
       if [ -n "$num" ]; then
@@ -145,32 +195,13 @@ function gitmkwt() {
     fi
   done
 
-  # Find a free workspace (one with a dummy branch)
-  # Main repo uses "dummy", numbered workspaces use "dummy-N"
-  local free_workspace=""
-  local free_workspace_path=""
-  
-  while IFS= read -r line; do
-    local ws_path=$(echo "$line" | sed -E 's/[[:space:]]+[a-f0-9]+[[:space:]]+\[.*\]$//')
-    local ws_branch=$(echo "$line" | grep -o '\[.*\]' | sed 's/\[//g' | sed 's/\]//g')
-    
-    # Main repo with "dummy" branch
-    if [[ "$ws_path" == "$MAIN_REPO" ]] && [[ "$ws_branch" == "dummy" ]]; then
-      free_workspace="$ws_branch"
-      free_workspace_path="$ws_path"
-      break
-    fi
-    
-    # Numbered workspace with "dummy-N" branch
-    if [[ "$ws_path" == "$WORKTREE_FOLDER/workspace "* ]] && [[ "$ws_branch" =~ ^dummy-[0-9]+$ ]]; then
-      free_workspace="$ws_branch"
-      free_workspace_path="$ws_path"
-      break
-    fi
-  done < <(git worktree list)
-
   if [ -n "$free_workspace_path" ]; then
-    [ "$verbose" = "1" ] && echo "Found free workspace at: $free_workspace_path (on branch $free_workspace)"
+    if [ ! -d "$free_workspace_path" ]; then
+      echo "Dummy workspace path missing on disk: $free_workspace_path" >&2
+      echo "Run: git worktree prune" >&2
+      return 1
+    fi
+    [ "$verbose" = "1" ] && echo "Reusing dummy workspace at: $free_workspace_path"
     cd "$free_workspace_path" || return 1
     _git_fetch_and_checkout "$BRANCH_NAME" "$verbose" "$BASE_BRANCH"
     return 0
@@ -179,19 +210,61 @@ function gitmkwt() {
   # No free workspace found - allocate/create a new one
   # Find lowest workspace number whose directory does not exist on disk
   local next_num=1
-  while [ -d "$WORKTREE_FOLDER/workspace $next_num" ]; do
+  while [ -d "$workspace_prefix$next_num" ] || [ -d "$old_prefix$next_num" ]; do
     # If the directory exists but is completely empty, remove it to reclaim slot
-    rmdir "$WORKTREE_FOLDER/workspace $next_num" 2>/dev/null && break
+    [ ! -d "$old_prefix$next_num" ] && rmdir "$workspace_prefix$next_num" 2>/dev/null && break
     next_num=$((next_num + 1))
   done
-  
-  local new_workspace_path="$WORKTREE_FOLDER/workspace $next_num"
+
+  local new_workspace_path="$workspace_prefix$next_num"
   local dummy_branch="dummy-$next_num"
 
   [ "$verbose" = "1" ] && echo "Creating new workspace $next_num at: $new_workspace_path"
-  
+
   cd "$MAIN_REPO" || return 1
   git fetch origin --quiet
+
+  local dummy_checked_out_path=""
+  wt_path=""
+  wt_branch=""
+  while IFS= read -r line || [ -n "$line" ]; do
+    case $line in
+      (worktree\ *)
+        if [[ "$wt_branch" == "$dummy_branch" ]] && [ -n "$wt_path" ]; then
+          dummy_checked_out_path=$wt_path
+          break
+        fi
+        wt_path=${line#worktree }
+        wt_branch=""
+        ;;
+      (branch\ refs/heads/*)
+        wt_branch=${line#branch refs/heads/}
+        ;;
+      ('')
+        if [[ "$wt_branch" == "$dummy_branch" ]] && [ -n "$wt_path" ]; then
+          dummy_checked_out_path=$wt_path
+          break
+        fi
+        wt_path=""
+        wt_branch=""
+        ;;
+    esac
+  done < <(git worktree list --porcelain 2>/dev/null)
+  if [[ "$wt_branch" == "$dummy_branch" ]] && [ -n "$wt_path" ] && [ -z "$dummy_checked_out_path" ]; then
+    dummy_checked_out_path=$wt_path
+  fi
+
+  if [ -n "$dummy_checked_out_path" ]; then
+    if [ ! -d "$dummy_checked_out_path" ]; then
+      echo "Worktree for '$dummy_branch' is registered but folder is missing: $dummy_checked_out_path" >&2
+      echo "Run: git worktree prune" >&2
+      return 1
+    fi
+    [ "$verbose" = "1" ] && echo "Reusing existing checkout of '$dummy_branch' at: $dummy_checked_out_path"
+    cd "$dummy_checked_out_path" || return 1
+    _git_fetch_and_checkout "$BRANCH_NAME" "$verbose" "$BASE_BRANCH"
+    return 0
+  fi
 
   # Fail-safe: If dummy branch already exists, reset it to origin default branch and proceed (without tracking)
   if git show-ref --verify --quiet "refs/heads/$dummy_branch"; then
@@ -211,13 +284,13 @@ function gitmkwt() {
     fi
     git branch --unset-upstream "$dummy_branch" 2>/dev/null
   fi
-  
+
   cd "$new_workspace_path" || {
     echo "Failed to navigate to $new_workspace_path" >&2
     return 1
   }
   _git_fetch_and_checkout "$BRANCH_NAME" "$verbose" "$BASE_BRANCH"
-  
+
   [ "$verbose" = "1" ] && echo "Workspace $next_num ready with branch '$BRANCH_NAME'"
   return 0
 }
@@ -225,13 +298,21 @@ function gitmkwt() {
 # Autocomplete for gitmkwt - suggests remote and local branch names
 function _gitmkwt_completion() {
   local -a branches
+
+  # Get local branches
   local local_branches=($(git branch --format='%(refname:short)' 2>/dev/null))
+
+  # Get remote branches (strip origin/ prefix)
   local remote_branches=($(git branch -r --format='%(refname:short)' 2>/dev/null | sed 's|^origin/||' | grep -v '^HEAD$'))
+
+  # Combine and deduplicate
   branches=(${(u)local_branches[@]} ${(u)remote_branches[@]})
+
   _describe 'branches' branches
 }
 
 compdef _gitmkwt_completion gitmkwt 2>/dev/null || true
+
 alias gmw="gitmkwt"
 compdef _gitmkwt_completion gmw 2>/dev/null || true
 
@@ -240,6 +321,7 @@ compdef _gitmkwt_completion gmw 2>/dev/null || true
 function gitResetDummy() {
   local MAIN_REPO WORKTREE_FOLDER
   _git_repo_info || return 1
+  local repo_name=$(basename "$MAIN_REPO")
   local verbose=0
 
   while [ $# -gt 0 ]; do
@@ -260,7 +342,7 @@ function gitResetDummy() {
 
   if [[ "$current_path" == "$MAIN_REPO" ]]; then
     dummy_branch="dummy"
-  elif [[ "$current_path" == "$WORKTREE_FOLDER"/workspace\ * ]]; then
+  elif [[ "$current_path" == "$WORKTREE_FOLDER/$repo_name workspace "* || "$current_path" == "$WORKTREE_FOLDER/workspace "* ]]; then
     local workspace_num=$(echo "$current_path" | grep -o 'workspace [0-9]*' | grep -o '[0-9]*')
     if [ -z "$workspace_num" ]; then
       echo "Could not determine workspace number from path: $current_path"
@@ -277,20 +359,20 @@ function gitResetDummy() {
 
   if [ "$verbose" = "1" ]; then
     echo "Resetting workspace to branch '$dummy_branch' (pointing to $origin_target, no tracking)"
-    git fetch origin
-    git checkout --no-track -B "$dummy_branch" "$origin_target"
-    git branch --unset-upstream "$dummy_branch" 2>/dev/null
+    git fetch origin || return 1
+    git checkout --no-track -B "$dummy_branch" "$origin_target" || return 1
+    git branch --unset-upstream "$dummy_branch" 2>/dev/null || true
     echo "Workspace reset to '$dummy_branch' (reset to $origin_target)"
   else
-    git fetch origin --quiet
-    git checkout --no-track -B "$dummy_branch" "$origin_target" --quiet
-    git branch --unset-upstream "$dummy_branch" 2>/dev/null
+    git fetch origin --quiet || return 1
+    git checkout --no-track -B "$dummy_branch" "$origin_target" --quiet || return 1
+    git branch --unset-upstream "$dummy_branch" 2>/dev/null || true
   fi
 }
 
 alias grd="gitResetDummy"
 
-# Function to delete worktrees
+# a function to delete worktrees
 function gitrmwt() {
   local MAIN_REPO WORKTREE_FOLDER
   _git_repo_info || return 1
@@ -304,6 +386,7 @@ function gitrmwt() {
   local WORKTREE_PATH="$WORKTREE_FOLDER/$BRANCH_NAME"
 
   if [ -d "$WORKTREE_PATH" ]; then
+    # Remove the worktree if it exists
     echo "Deleting worktree for branch '$BRANCH_NAME'."
     git worktree remove "$WORKTREE_PATH"
     git worktree prune
@@ -324,8 +407,10 @@ function goto() {
     return 1
   fi
 
+  # Get the worktree path for the specified branch
+  # Extract everything before the commit hash (which is preceded by whitespace)
   local worktree_path=$(git worktree list | grep "\\[$branch_name\\]" | sed -E 's/[[:space:]]+[a-f0-9]+[[:space:]]+\[.*\]$//')
-  
+
   if [ -z "$worktree_path" ]; then
     echo "No worktree found for branch '$branch_name'"
     echo "Available worktrees:"
@@ -352,8 +437,10 @@ function gotoc() {
     return 1
   fi
 
+  # Get the worktree path for the specified branch
+  # Extract everything before the commit hash (which is preceded by whitespace)
   local worktree_path=$(git worktree list | grep "\\[$branch_name\\]" | sed -E 's/[[:space:]]+[a-f0-9]+[[:space:]]+\[.*\]$//')
-  
+
   if [ -z "$worktree_path" ]; then
     echo "No worktree found for branch '$branch_name'"
     echo "Available worktrees:"
@@ -367,10 +454,15 @@ function gotoc() {
 # Auto-completion for goto function
 function _goto_completion() {
   local -a branches
+
+  # Get branch names from git worktree list
   branches=($(git worktree list 2>/dev/null | grep -o '\[.*\]' | sed 's/\[//g' | sed 's/\]//g'))
+
+  # Set completions
   _describe 'branches' branches
 }
 
+# Register the completion function
 compdef _goto_completion goto 2>/dev/null || true
 compdef _goto_completion gotoc 2>/dev/null || true
 

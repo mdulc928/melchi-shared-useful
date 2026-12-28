@@ -1,10 +1,10 @@
 {
 	"name": "@melchi/git-worktrees",
-	"version": "1.0.0",
+	"version": "1.1.0",
 	"description": "Git worktree workspace management tools, aliases, and zsh autocompletion",
 	"type": "module",
 	"scripts": {
-		"test": "zsh -n git-worktrees.zsh"
+		"test": "zsh -n git-worktrees.zsh && zsh -f test.zsh"
 	},
 	"files": [
 		"git-worktrees.zsh",

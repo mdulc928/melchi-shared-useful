@@ -4,15 +4,15 @@ Git worktree workspace management tools, persistent dummy branch allocation, ali
 
 ## Overview
 
-`git-worktrees` manages isolated, persistent worktree workspaces (e.g. `../<repo>.worktrees/workspace 1`, `workspace 2`, etc.) anchored by local dummy branches (`dummy-1`, `dummy-2`), ensuring fast context switching without detached HEAD states or conflicting checkouts.
+`git-worktrees` manages isolated, persistent worktree workspaces (e.g. `../<repo>.worktrees/<repo> workspace 1`, `<repo> workspace 2`, etc.) anchored by local dummy branches (`dummy-1`, `dummy-2`), ensuring fast context switching without detached HEAD states or conflicting checkouts. Free workspaces with the older name `workspace N` are still reused.
 
 ## Setup in Zsh
 
 Add the following to your `~/.zshrc`:
 
 ```zsh
-if [ -f "$HOME/DevProjects/melchi-shared-useful/packages/git-worktrees/git-worktrees.zsh" ]; then
-  source "$HOME/DevProjects/melchi-shared-useful/packages/git-worktrees/git-worktrees.zsh"
+if [ -f "$HOME/builds/melchi-shared-useful/packages/git-worktrees/git-worktrees.zsh" ]; then
+  source "$HOME/builds/melchi-shared-useful/packages/git-worktrees/git-worktrees.zsh"
 fi
 ```
 
@@ -56,6 +56,10 @@ goto my-feature-branch
 # Open worktree folder in Cursor editor
 gotoc my-feature-branch
 ```
+
+### `gitup`
+
+Fetches and rebases the current branch on `origin/<default-branch>`.
 
 ### `gwl`
 
