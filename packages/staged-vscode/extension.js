@@ -75,6 +75,15 @@ function activate(context) {
 		comments.draw().catch((error) => log.error(String(error)));
 	};
 
+	/**
+	 * The workspace files whose annotations are hidden, or shown, as a context key takes them.
+	 * @param {boolean} hidden
+	 */
+	const annotated = (hidden) =>
+		(model.session?.files || [])
+			.filter((file) => model.hidden(file.path) === hidden)
+			.map((file) => [model.uri(file, 'workspace').toString(), true]);
+
 	/** Updates context keys, the status bar and the views after a reload. */
 	const update = () => {
 		const session = model.session;
@@ -91,7 +100,11 @@ function activate(context) {
 			sessionDone: Boolean(session?.done_at),
 			reversed: Boolean(session?.reverse),
 			based: Boolean(session?.base),
-			resources: Object.fromEntries([...model.places.keys()].map((key) => [key, true]))
+			resources: Object.fromEntries([...model.places.keys()].map((key) => [key, true])),
+			inline: inline.enabled,
+			sessionHidden: Boolean(session?.files.length) && !annotated(false).length,
+			shownFiles: Object.fromEntries(annotated(false)),
+			hiddenFiles: Object.fromEntries(annotated(true))
 		};
 		for (const [key, value] of Object.entries(keys))
 			vscode.commands.executeCommand('setContext', 'staged.' + key, value);
@@ -232,6 +245,27 @@ function activate(context) {
 		const place = uris.map((uri) => model.place(uri)).find(Boolean);
 		if (!place) throw new Error('This is not a proposed file in the staged session.');
 		return place.file;
+	};
+
+	/**
+	 * Hides or shows annotations.
+	 * @param {string[]} keys files, folders ending in `/`, or `''` for the whole session
+	 * @param {boolean} hidden
+	 */
+	const annotate = async (keys, hidden) => {
+		await model.setHidden(keys, hidden);
+		if (hidden) inline.closeHidden();
+	};
+
+	/**
+	 * What to hide or show: a row of the file list, or the file in the editor.
+	 * @param {unknown} from
+	 */
+	const annotatedBy = (from) => {
+		if (from && typeof from === 'object' && 'folder' in from) return [String(from.folder)];
+		if (from && typeof from === 'object' && 'group' in from)
+			return /** @type {import('./lib/trees').StatusGroup} */ (from).files.map((file) => file.path);
+		return [fileOf(from).path];
 	};
 
 	/**
@@ -570,6 +604,14 @@ function activate(context) {
 					hunk
 				);
 		},
+		hideAnnotations: (from) => annotate(annotatedBy(from), true),
+		showAnnotations: (from) => annotate(annotatedBy(from), false),
+		toggleAnnotations: () => {
+			const { path: file } = fileOf(undefined);
+			return annotate([file], !model.hidden(file));
+		},
+		hideSessionAnnotations: () => annotate([''], true),
+		showSessionAnnotations: () => annotate([''], false),
 		peekFile: async (from) => {
 			const file = fileOf(from);
 			const diff = await model.diff(file);
@@ -638,10 +680,11 @@ function activate(context) {
 		'comment.copy': (comment) => copy({ id: comment.id }),
 		'comment.reveal': (/** @type {Feedback} */ comment) => {
 			const file = model.file(comment.file);
-			if (!file) throw new Error(`${comment.file} is no longer part of the session.`);
-			if (comment.side === rightSide()) return openDiff(file, comment.current_start);
+			const uri = model.commentUri(comment);
+			if (!uri) throw new Error(`${comment.file} is no longer part of the session.`);
+			if (file && comment.side === rightSide()) return openDiff(file, comment.current_start);
 			const range = new vscode.Range(comment.current_start - 1, 0, comment.current_start - 1, 0);
-			return vscode.window.showTextDocument(model.uri(file, comment.side), { selection: range });
+			return vscode.window.showTextDocument(uri, { selection: range });
 		},
 		copyAll: () => copy({}),
 		copyFile: (from) => copy({ file: fileOf(from).path }),
@@ -713,7 +756,11 @@ function activate(context) {
 		vscode.window.onDidChangeVisibleTextEditors(draw),
 		vscode.window.tabGroups.onDidChangeTabs(draw),
 		vscode.workspace.onDidSaveTextDocument((document) => {
-			if (model.place(document.uri)) void model.refresh();
+			const saved = document.uri.toString();
+			const commented = model.session?.comments.some(
+				(comment) => model.commentUri(comment)?.toString() === saved
+			);
+			if (commented || model.place(document.uri)) void model.refresh();
 		}),
 		vscode.workspace.onDidChangeTextDocument(({ document }) => {
 			// Entering or leaving the unsaved state hides or restores the hunks.
@@ -727,7 +774,7 @@ function activate(context) {
 			if (event.affectsConfiguration('staged.path')) {
 				model.connect();
 				void model.refresh();
-			} else if (event.affectsConfiguration('staged.inlineHunks')) draw();
+			} else if (event.affectsConfiguration('staged.inlineHunks')) update();
 		})
 	);
 	const ready = model.refresh();

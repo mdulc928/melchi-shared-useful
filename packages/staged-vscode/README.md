@@ -3,10 +3,11 @@
 Review the changes an agent staged with [`/stage`](https://github.com/mdulc928/staged-diff#readme), next to your own code.
 
 - **Inline hunks**: open a workspace file and every proposed hunk is marked, with **Apply**, **Keep Mine** and **Comment** above it.
+- **Hide annotations**: the eye turns the marks and actions off and on. It is at the top right of the editor for that file, on each file and folder in the sidebar, and on the **Session** panel for the whole session. A file or folder can differ from the rest of its session, and each session remembers its own. Comments stay visible. `staged.inlineHunks` turns annotations off everywhere.
 - **Peek or full diff**: click a hunk's summary to peek at it in place, or **Peek Changes** on a file to open all of its hunks. **Open Full Diff** is on every peek.
 - **Edit the proposal**: type in the staged side of a full diff and save, or use **Edit** on a hunk to change its proposed lines in the peek.
 - **Selected lines**: select part of a hunk, on either side of a diff, to apply or keep only those lines.
-- **Comments**: select code and press `Cmd+' C`, or use the `+` in the gutter. Edit, resolve, reopen and delete comments where they are. They follow their lines when the agent revises the file.
+- **Comments**: select code and press `Cmd+' C`, or use the `+` in the gutter. This works in every file of the workspace while a session is open, also in files the session does not change; the agent is told those are not staged yet. Edit, resolve, reopen and delete comments where they are. They follow their lines when the agent revises the file.
 - **Copy for the agent**: copy one comment, one file's, or all open feedback as a prompt.
 - **Sessions**: the sidebar lists this worktree's sessions by the request behind them. Open one to see its intent, references, summary and files, and go back with **All Sessions** at the top. Lists in an intent are shown as lists, whether written as Markdown or as "topic: one; two; three". The status bar switches too. Everything refreshes when the agent changes the session.
 - **Mark as done**: finish a session and choose whether to keep it, clear its proposals or delete it. Done sessions move to their own group and can be reopened.
@@ -60,6 +61,7 @@ On macOS press `Cmd+'`, elsewhere `Ctrl+'`, then:
 | `E`       | Edit the proposed lines of the hunk                                         |
 | `V` / `F` | Peek at the hunk / at every hunk in the file                                |
 | `D`       | Open the full diff                                                          |
+| `H`       | Hide or show annotations in the file                                        |
 | `T`       | Files as a folder tree / grouped by status                                  |
 | `K`       | Check the proposal                                                          |
 | `M`       | Move the hunk at the cursor, or only the selected lines, to another session |

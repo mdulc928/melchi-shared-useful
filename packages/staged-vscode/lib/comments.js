@@ -42,15 +42,15 @@ class Comments {
 		this.offered = undefined;
 	}
 
-	/** Offers the comment gutter in proposed files only, on both of their sides. */
+	/** Offers the comment gutter in every file of the session's workspace, and on the staged side of proposed ones. */
 	offerRanges() {
-		const offered = [...this.model.places.keys()].join('\n');
+		const offered = [this.model.session?.session, ...this.model.places.keys()].join('\n');
 		if (offered === this.offered) return;
 		this.offered = offered;
 		// Assigning the provider again is what makes VS Code ask for the ranges again.
 		this.controller.commentingRangeProvider = {
 			provideCommentingRanges: (document) =>
-				this.model.place(document.uri)
+				this.model.target(document.uri)
 					? [new vscode.Range(0, 0, Math.max(0, document.lineCount - 1), 0)]
 					: []
 		};
@@ -64,14 +64,16 @@ class Comments {
 		const wanted = new Map();
 		const shown = new Set(this.workspaceEditors().map((editor) => editor.document.uri.toString()));
 		for (const comment of session?.comments || []) {
-			const file = this.model.file(comment.file);
-			if (!file) continue;
+			const uri = this.model.commentUri(comment);
+			if (!uri) continue;
 			const id = `${session?.session}/${comment.id}`;
 			wanted.set(id, {
-				uri: this.model.uri(file, comment.side),
+				uri,
 				range: lines(comment.current_start, comment.current_end),
 				comment
 			});
+			const file = this.model.file(comment.file);
+			if (!file || this.model.hidden(file.path)) continue;
 			const workspace = this.model.uri(file, 'workspace');
 			if (comment.side !== 'staged' || !file.staged || !shown.has(workspace.toString())) continue;
 			// Repeat it beside the hunk in the workspace file, where the reviewer is reading.
@@ -121,7 +123,7 @@ class Comments {
 		thread.range = range;
 		thread.state = state;
 		thread.canReply = false;
-		thread.label = `${comment.side === 'staged' ? 'Staged' : 'Workspace'} ${lineRange(comment)}${comment.outdated ? ' · outdated' : ''}`;
+		thread.label = `${comment.side === 'staged' ? 'Staged' : 'Workspace'} ${lineRange(comment)}${comment.outdated ? ' · outdated' : ''}${this.model.file(comment.file) ? '' : ' · file not staged'}`;
 		/** @type {FeedbackComment} */
 		const body = {
 			id: comment.id,
@@ -166,17 +168,19 @@ class Comments {
 		let target = this.targets.get(thread);
 		let select;
 		if (!target) {
-			const place = this.model.place(thread.uri);
+			const place = this.model.target(thread.uri);
 			const range = thread.range;
 			if (!place || !range) throw new Error('This file is no longer part of the staged session.');
+			const document = await vscode.workspace.openTextDocument(thread.uri);
+			if (!place.proposed && document.isDirty)
+				throw new Error(`Save ${place.file} first, so the comment quotes the right lines.`);
 			target = {
-				file: place.file.path,
+				file: place.file,
 				side: place.side,
 				start: range.start.line + 1,
 				end: range.end.line + 1
 			};
 			if (range.isSingleLine) {
-				const document = await vscode.workspace.openTextDocument(thread.uri);
 				select = focusedText(
 					document.lineAt(range.start.line).text,
 					range.start.character,

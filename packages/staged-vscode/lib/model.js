@@ -1,7 +1,9 @@
 // What the extension knows about the loaded session, kept in step with `staged serve`.
 const fs = require('node:fs');
+const path = require('node:path');
 const vscode = require('vscode');
 const { Client, ServerError } = require('./client');
+const { isHidden, setHidden } = require('./hidden');
 const { asOpened } = require('./lines');
 
 /** @typedef {import('./lines').Hunk} Hunk */
@@ -9,7 +11,7 @@ const { asOpened } = require('./lines');
 /** @typedef {{ref: string, commit: string}} Revision */
 /** @typedef {{path: string, original: string, status: string, summary: string, staged: string | null, workspace: string, added: number, removed: number}} ProposedFile */
 /** @typedef {{id: string, file: string, side: Side, comment: string, status: 'open' | 'resolved', current_start: number, current_end: number, outdated: boolean, created_at: number}} Feedback */
-/** @typedef {{session: string, branch: string | null, reverse: boolean, done_at: number | null, since: Revision | null, base: Revision | null, summary: string, intent: {text: string, refs: string[]}, files: ProposedFile[], comments: Feedback[], undo: {target: string, paths: string[]} | null}} LoadedSession */
+/** @typedef {{session: string, workspace: string, branch: string | null, reverse: boolean, done_at: number | null, since: Revision | null, base: Revision | null, summary: string, intent: {text: string, refs: string[]}, files: ProposedFile[], comments: Feedback[], undo: {target: string, paths: string[]} | null}} LoadedSession */
 /** @typedef {{session: string, changes: number, branch: string | null, reverse: boolean, done_at: number | null, since: Revision | null, summary: string, intent: {text: string, refs: string[]}, open_comments: number}} SessionRow */
 /** @typedef {{path: string, version: string, binary: boolean, partial: boolean, hunks: Hunk[]}} FileDiff */
 /** @typedef {{file: ProposedFile, side: Side}} Place */
@@ -20,6 +22,8 @@ const CHOSEN = 'staged.session';
 const PAGE = 'staged.page';
 const DETAILS = 'staged.details';
 const TREE = 'staged.tree';
+/** Workspace state key: by session, the files, folders or whole session whose annotations are off. */
+const HIDDEN = 'staged.hidden';
 
 /** The loaded session and its diffs; fires `onDidChange` after every reload. */
 class Model {
@@ -178,6 +182,40 @@ class Model {
 		this.changed.fire();
 	}
 
+	/** @returns {import('./hidden').Marks} */
+	get marks() {
+		return (
+			this.memory.get(HIDDEN, /** @type {Record<string, any>} */ ({}))[
+				this.session?.session || ''
+			] || {}
+		);
+	}
+
+	/**
+	 * Whether annotations are off for a file.
+	 * @param {string} file
+	 */
+	hidden(file) {
+		return isHidden(this.marks, file);
+	}
+
+	/**
+	 * Turns annotations off or on.
+	 * @param {string[]} keys files, folders ending in `/`, or `''` for the whole session
+	 * @param {boolean} hidden
+	 */
+	async setHidden(keys, hidden) {
+		if (!this.session) return;
+		const marks = keys.reduce((all, key) => setHidden(all, key, hidden), this.marks);
+		const known = new Set(this.sessions.map((row) => row.session));
+		const others = Object.entries(this.memory.get(HIDDEN, {})).filter(([id]) => known.has(id));
+		await this.memory.update(HIDDEN, {
+			...Object.fromEntries(others),
+			[this.session.session]: marks
+		});
+		this.changed.fire();
+	}
+
 	/**
 	 * Sends a request about the loaded session, or another one named in the params.
 	 * @param {string} method
@@ -222,6 +260,34 @@ class Model {
 	 */
 	place(uri) {
 		return uri && this.places.get(uri.toString());
+	}
+
+	/**
+	 * What a comment in a document is on: a side of a proposed file, or any other file in the session's workspace.
+	 * @param {vscode.Uri} uri
+	 * @returns {{file: string, side: Side, proposed: boolean} | undefined}
+	 */
+	target(uri) {
+		const place = this.place(uri);
+		if (place) return { file: place.file.path, side: place.side, proposed: true };
+		if (!this.session || uri.scheme !== 'file') return undefined;
+		const real = asOpened(uri.fsPath, this.folder || '', this.realFolder || '');
+		const parts = path.relative(this.session.workspace, real).split(path.sep);
+		const inside = parts[0] && parts[0] !== '..' && !path.isAbsolute(parts.join(path.sep));
+		if (!inside || parts.includes('.git')) return undefined;
+		return { file: parts.join('/'), side: 'workspace', proposed: false };
+	}
+
+	/**
+	 * The document a comment is on; none when it was on a proposal that is gone.
+	 * @param {Feedback} comment
+	 */
+	commentUri(comment) {
+		const file = this.file(comment.file);
+		if (file) return this.uri(file, comment.side);
+		if (!this.session || comment.side !== 'workspace') return undefined;
+		const real = path.join(this.session.workspace, ...comment.file.split('/'));
+		return vscode.Uri.file(asOpened(real, this.realFolder || '', this.folder || ''));
 	}
 
 	/** @param {string} path */

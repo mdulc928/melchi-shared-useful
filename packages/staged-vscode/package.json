@@ -2,7 +2,7 @@
 	"name": "staged-vscode",
 	"displayName": "Staged",
 	"description": "Review, comment on and apply staged agent proposals inside VS Code.",
-	"version": "0.2.0",
+	"version": "0.3.0",
 	"publisher": "melchi",
 	"license": "MIT",
 	"private": true,
@@ -230,9 +230,37 @@
 			},
 			{
 				"command": "staged.toggleInline",
-				"title": "Toggle Inline Hunks in Workspace Files",
+				"title": "Toggle Annotations in All Files",
+				"category": "Staged"
+			},
+			{
+				"command": "staged.hideAnnotations",
+				"title": "Hide Annotations",
 				"category": "Staged",
 				"icon": "$(eye)"
+			},
+			{
+				"command": "staged.showAnnotations",
+				"title": "Show Annotations",
+				"category": "Staged",
+				"icon": "$(eye-closed)"
+			},
+			{
+				"command": "staged.toggleAnnotations",
+				"title": "Toggle Annotations in File",
+				"category": "Staged"
+			},
+			{
+				"command": "staged.hideSessionAnnotations",
+				"title": "Hide Annotations for Session",
+				"category": "Staged",
+				"icon": "$(eye)"
+			},
+			{
+				"command": "staged.showSessionAnnotations",
+				"title": "Show Annotations for Session",
+				"category": "Staged",
+				"icon": "$(eye-closed)"
 			},
 			{
 				"command": "staged.toggleHunk",
@@ -244,7 +272,7 @@
 				"command": "staged.peekFile",
 				"title": "Peek Changes",
 				"category": "Staged",
-				"icon": "$(eye)"
+				"icon": "$(open-preview)"
 			},
 			{
 				"command": "staged.openHunkDiff",
@@ -508,7 +536,7 @@
 			{
 				"view": "staged.feedback",
 				"when": "staged.hasSession",
-				"contents": "No feedback yet. Select code in a proposed file and run \"Staged: Comment on Selection\"."
+				"contents": "No feedback yet. Select code in any file and run \"Staged: Comment on Selection\"."
 			}
 		],
 		"keybindings": [
@@ -522,7 +550,7 @@
 				"command": "staged.comment",
 				"key": "ctrl+' c",
 				"mac": "cmd+' c",
-				"when": "editorTextFocus && resource in staged.resources"
+				"when": "editorTextFocus && staged.hasSession && resourceScheme == file"
 			},
 			{
 				"command": "staged.copyAll",
@@ -619,6 +647,12 @@
 				"key": "ctrl+' k",
 				"mac": "cmd+' k",
 				"when": "staged.hasSession"
+			},
+			{
+				"command": "staged.toggleAnnotations",
+				"key": "ctrl+' h",
+				"mac": "cmd+' h",
+				"when": "editorTextFocus && staged.inline && resource in staged.resources"
 			}
 		],
 		"menus": {
@@ -681,7 +715,7 @@
 				},
 				{
 					"command": "staged.comment",
-					"when": "resource in staged.resources"
+					"when": "staged.hasSession && resourceScheme == file"
 				},
 				{
 					"command": "staged.commentHunk",
@@ -874,6 +908,26 @@
 				{
 					"command": "staged.moveLinesTo",
 					"when": "resource in staged.resources && editorHasSelection"
+				},
+				{
+					"command": "staged.hideAnnotations",
+					"when": "staged.inline && resource in staged.shownFiles"
+				},
+				{
+					"command": "staged.showAnnotations",
+					"when": "staged.inline && resource in staged.hiddenFiles"
+				},
+				{
+					"command": "staged.toggleAnnotations",
+					"when": "false"
+				},
+				{
+					"command": "staged.hideSessionAnnotations",
+					"when": "staged.inline && staged.hasSession && !staged.sessionHidden"
+				},
+				{
+					"command": "staged.showSessionAnnotations",
+					"when": "staged.inline && staged.hasSession && staged.sessionHidden"
 				}
 			],
 			"view/title": [
@@ -1031,6 +1085,16 @@
 					"command": "staged.showSessions",
 					"when": "view == staged.files",
 					"group": "0_sessions@1"
+				},
+				{
+					"command": "staged.hideSessionAnnotations",
+					"when": "view == staged.overview && staged.inline && !staged.sessionHidden",
+					"group": "navigation@2"
+				},
+				{
+					"command": "staged.showSessionAnnotations",
+					"when": "view == staged.overview && staged.inline && staged.sessionHidden",
+					"group": "navigation@2"
 				}
 			],
 			"view/item/context": [
@@ -1188,6 +1252,26 @@
 					"command": "staged.copyToSession",
 					"when": "view == staged.files && viewItem =~ /^file/",
 					"group": "2_change@6"
+				},
+				{
+					"command": "staged.hideAnnotations",
+					"when": "view == staged.files && staged.inline && viewItem =~ /shown$/",
+					"group": "inline@0"
+				},
+				{
+					"command": "staged.hideAnnotations",
+					"when": "view == staged.files && staged.inline && viewItem =~ /shown$/",
+					"group": "1_open@4"
+				},
+				{
+					"command": "staged.showAnnotations",
+					"when": "view == staged.files && staged.inline && viewItem =~ /hidden$/",
+					"group": "inline@0"
+				},
+				{
+					"command": "staged.showAnnotations",
+					"when": "view == staged.files && staged.inline && viewItem =~ /hidden$/",
+					"group": "1_open@4"
 				}
 			],
 			"editor/title": [
@@ -1220,12 +1304,22 @@
 					"command": "staged.openWorkspaceFile",
 					"when": "resource in staged.resources && isInDiffEditor",
 					"group": "staged@4"
+				},
+				{
+					"command": "staged.hideAnnotations",
+					"when": "staged.inline && resource in staged.shownFiles && !isInDiffEditor",
+					"group": "navigation@9"
+				},
+				{
+					"command": "staged.showAnnotations",
+					"when": "staged.inline && resource in staged.hiddenFiles && !isInDiffEditor",
+					"group": "navigation@9"
 				}
 			],
 			"editor/context": [
 				{
 					"command": "staged.comment",
-					"when": "resource in staged.resources",
+					"when": "staged.hasSession && resourceScheme == file",
 					"group": "staged@1"
 				},
 				{

@@ -68,13 +68,15 @@ class Inline {
 	}
 
 	/**
-	 * The hunks to mark in a document: none while it has unsaved edits, because hunks describe the file on disk.
+	 * The hunks to mark in a document: none where annotations are off, and none while it has unsaved edits, because
+	 * hunks describe the file on disk.
 	 * @param {vscode.TextDocument} document
 	 * @returns {Promise<FileDiff | undefined>}
 	 */
 	async hunks(document) {
 		const place = this.model.place(document.uri);
 		if (!this.enabled || place?.side !== 'workspace' || document.isDirty) return undefined;
+		if (this.model.hidden(place.file.path)) return undefined;
 		const diff = await this.model.diff(place.file).catch(() => undefined);
 		return diff && !diff.binary && !document.isDirty ? diff : undefined;
 	}
@@ -246,6 +248,14 @@ class Inline {
 	toggleAll(document, diff) {
 		const closed = diff.hunks.filter((hunk) => !this.blocks.has(`${diff.path}#${hunk.index}`));
 		for (const hunk of closed.length ? closed : diff.hunks) this.toggle(document, diff, hunk);
+	}
+
+	/** Closes the peeks of files whose annotations are off, except those being edited. */
+	closeHidden() {
+		for (const [key, { thread, ref }] of this.blocks) {
+			if (this.model.hidden(ref.path) && thread.comments[0].mode !== vscode.CommentMode.Editing)
+				this.close(key);
+		}
 	}
 
 	/**

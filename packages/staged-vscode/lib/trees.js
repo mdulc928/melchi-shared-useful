@@ -229,6 +229,8 @@ class FilesTree {
 			item.id = id;
 			item.description = [files.length, ...this.counts(files).shown].filter(Boolean).join('  ');
 			if ('folder' in element) item.iconPath = vscode.ThemeIcon.Folder;
+			const hidden = files.every((file) => this.model.hidden(file.path));
+			item.contextValue = `${'folder' in element ? 'folder' : 'group'}.${hidden ? 'hidden' : 'shown'}`;
 			return item;
 		}
 		const { path: file, status, summary, original } = element;
@@ -241,6 +243,7 @@ class FilesTree {
 			.join('  ');
 		item.tooltip = [
 			`${original === file ? file : `${original} → ${file}`} (${status.toLowerCase()})`,
+			this.model.hidden(file) && 'Annotations hidden',
 			summary
 		]
 			.filter(Boolean)
@@ -253,7 +256,8 @@ class FilesTree {
 			'file',
 			element.staged && 'staged',
 			status !== 'APPLIED' && 'pending',
-			open && 'commented'
+			open && 'commented',
+			this.model.hidden(file) ? 'hidden' : 'shown'
 		]
 			.filter(Boolean)
 			.join('.');
@@ -297,6 +301,7 @@ class FeedbackTree {
 				vscode.TreeItemCollapsibleState.Expanded
 			);
 			item.id = 'feedback:' + element.commentsOn;
+			if (!this.model.file(element.commentsOn)) item.description = 'not staged';
 			return item;
 		}
 		const resolved = element.status === 'resolved';

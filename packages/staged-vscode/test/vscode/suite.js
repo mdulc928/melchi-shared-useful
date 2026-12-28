@@ -375,6 +375,74 @@ exports.run = async () => {
 			}
 		],
 		[
+			'hides annotations for a file, a folder or the session',
+			async () => {
+				const { files } = trees;
+				const uri = stats.toString();
+				await vscode.window.showTextDocument(stats);
+				await until('the actions', async () => (await lenses()).length > 0);
+				await run('peekFile', stats);
+				assert.ok(inline.blocks.size > 0);
+				await run('hideAnnotations', stats);
+				assert.deepEqual([await lenses(), inline.blocks.size], [[], 0]);
+				assert.ok(!comments.threads.has('first/fb-1/workspace'));
+				await run('peekFile', stats); // asked for by name, so it still opens
+				assert.ok(inline.blocks.size > 0);
+				await run('peekFile', stats);
+				await run('toggleAnnotations');
+				assert.ok((await lenses()).length > 0);
+
+				await run('viewAsTree');
+				const folder = () => files.getChildren().find((item) => item.folder === 'src/');
+				const contexts = () =>
+					[folder(), ...files.getChildren(folder())].map((item) =>
+						files.getTreeItem(item).contextValue.split('.').pop()
+					);
+				await run('hideAnnotations', folder());
+				assert.deepEqual([await lenses(), contexts()], [[], ['hidden', 'hidden', 'hidden']]);
+				await run('showAnnotations', stats);
+				assert.deepEqual(contexts(), ['shown', 'hidden', 'shown']);
+				assert.ok((await lenses()).length > 0);
+				await run('hideSessionAnnotations');
+				assert.deepEqual([await lenses(), contexts()], [[], ['hidden', 'hidden', 'hidden']]);
+				await model.choose('second');
+				await model.choose('first');
+				assert.ok(model.hidden('src/stats.py'), uri); // remembered for this session
+				await run('showSessionAnnotations');
+				assert.deepEqual(contexts(), ['shown', 'shown', 'shown']);
+				await run('viewByStatus');
+			}
+		],
+		[
+			'comments on a file the session does not change',
+			async () => {
+				const other = vscode.Uri.file(path.join(repo, 'src/other.py'));
+				fs.writeFileSync(other.fsPath, 'a = 1\nb = 2\n');
+				const document = await vscode.workspace.openTextDocument(other);
+				const { commentingRangeProvider: provider } = comments.controller;
+				assert.equal(provider.provideCommentingRanges(document).length, 1);
+				assert.equal(model.target(vscode.Uri.file(path.join(repo, '../elsewhere.py'))), undefined);
+				assert.equal(model.target(vscode.Uri.file(path.join(repo, '.git/config'))), undefined);
+				const before = model.session.files.length;
+				const thread = comments.controller.createCommentThread(
+					other,
+					new vscode.Range(1, 0, 1, 0),
+					[]
+				);
+				await run('comment.submit', { thread, text: 'Change this as well.' });
+				const added = model.session.comments.find((comment) => comment.file === 'src/other.py');
+				assert.deepEqual([added.side, added.current_start], ['workspace', 2]);
+				assert.equal(model.session.files.length, before);
+				const shown = await until('the thread', () => comments.threads.get(`first/${added.id}`));
+				assert.match(shown.thread.label, /file not staged/);
+				await run('comment.reveal', added);
+				assert.equal(vscode.window.activeTextEditor.document.uri.toString(), other.toString());
+				await model.request('comment.delete', { id: added.id });
+				fs.rmSync(other.fsPath);
+				await model.refresh();
+			}
+		],
+		[
 			'shows the intent and the way back in the Session panel',
 			async () => {
 				await vscode.commands.executeCommand('staged.overview.focus');
