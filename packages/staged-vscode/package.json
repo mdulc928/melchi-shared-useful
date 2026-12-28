@@ -2,7 +2,7 @@
 	"name": "staged-vscode",
 	"displayName": "Staged",
 	"description": "Review, comment on and apply staged agent proposals inside VS Code.",
-	"version": "0.3.0",
+	"version": "0.4.0",
 	"publisher": "melchi",
 	"license": "MIT",
 	"private": true,
@@ -47,7 +47,7 @@
 					"type": "string",
 					"default": "staged",
 					"scope": "machine",
-					"description": "The staged CLI to run: a command on PATH or an absolute path. It must have the serve command."
+					"description": "The staged CLI to run: a command on PATH or an absolute path. It must have the serve command. By default the extension uses the one on PATH, or sets up its own copy when there is none."
 				},
 				"staged.inlineHunks": {
 					"type": "boolean",
@@ -478,6 +478,11 @@
 				"title": "Check the Split",
 				"category": "Staged",
 				"icon": "$(checklist)"
+			},
+			{
+				"command": "staged.installSkills",
+				"title": "Add /stage and /unstage to Agents…",
+				"category": "Staged"
 			}
 		],
 		"viewsContainers": {
@@ -521,7 +526,7 @@
 			{
 				"view": "staged.sessions",
 				"when": "staged.state == ready",
-				"contents": "No staged session for this workspace. Ask your agent to /stage a change and it appears here.\n[Review Workspace Changes…](command:staged.reviewChanges)\n[New Session…](command:staged.newSession)"
+				"contents": "No staged session for this workspace. Ask your agent to /stage a change and it appears here.\n[Review Workspace Changes…](command:staged.reviewChanges)\n[New Session…](command:staged.newSession)\n[Add /stage to Your Agents…](command:staged.installSkills)"
 			},
 			{
 				"view": "staged.sessions",
@@ -531,7 +536,7 @@
 			{
 				"view": "staged.sessions",
 				"when": "staged.state == failed",
-				"contents": "The staged CLI could not be started.\n[Try Again](command:staged.refresh)\n[Set CLI Path](command:workbench.action.openSettings?%5B%22staged.path%22%5D)"
+				"contents": "The staged CLI could not be started. It needs [Python 3.8 or newer](https://www.python.org/downloads/).\n[Try Again](command:staged.refresh)\n[Set CLI Path](command:workbench.action.openSettings?%5B%22staged.path%22%5D)"
 			},
 			{
 				"view": "staged.feedback",
@@ -1476,12 +1481,17 @@
 		}
 	},
 	"scripts": {
+		"bundle": "node scripts/bundle.js",
+		"pretest": "npm run bundle",
 		"test": "node --test test/*.test.js",
+		"pretest:vscode": "npm run bundle",
 		"test:vscode": "node test/vscode/run.js",
 		"check": "tsc -p jsconfig.json",
+		"vscode:prepublish": "npm run bundle",
 		"package": "vsce package --no-dependencies"
 	},
 	"devDependencies": {
+		"@melchi/staged": "github:mdulc928/staged-diff#2592844dd15314b23f715d207e8bf4c57f6b111b",
 		"@types/node": "^18.0.0",
 		"@types/vscode": "1.85.0",
 		"@vscode/vsce": "^4.1.1",

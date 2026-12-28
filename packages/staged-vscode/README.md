@@ -32,20 +32,22 @@ Reviewing and splitting never change workspace files. Undo a move by moving the 
 
 ## Try it
 
-The extension needs the [`staged` CLI](https://github.com/mdulc928/staged-diff#install-and-setup). From this folder in a checkout, open your project with the extension loaded:
-
-```bash
-code --extensionDevelopmentPath="$PWD" /path/to/your/project
-```
-
-To install it:
+From this folder, build the extension and install it:
 
 ```bash
 npm install && npm run package
-code --install-extension staged-vscode-0.1.0.vsix
+code --install-extension staged-vscode-*.vsix
 ```
 
-It runs `staged` from `PATH`, which must have the `serve` command. Set `staged.path` to use another copy, such as a staged-diff checkout. If the CLI and the extension speak different protocol versions, the sidebar says which one to update.
+That is all there is to install, as long as the computer has Python 3.8 or newer. The [`staged` CLI](https://github.com/mdulc928/staged-diff) comes with the extension:
+
+- **Without a `staged` of your own**, the extension puts its copy in staged's settings folder (`~/.config/staged/cli`, or `%APPDATA%\staged` on Windows) and keeps it up to date. It works in the editor's terminals right away. For other terminals it adds `~/.local/bin/staged` on macOS and Linux, when nothing is there yet; that folder has to be on your `PATH`. On Windows, add `%APPDATA%\staged\bin` to your `PATH`.
+- **With a `staged` on `PATH`**, the extension uses that one and sets up nothing. It must have the `serve` command. If the two speak different protocol versions, the sidebar says which one to update.
+- **`staged.path`** makes it use another copy, such as a staged-diff checkout.
+
+Agents need the `/stage` and `/unstage` skills. The extension offers to add them once after setting up the CLI. **Staged: Add /stage and /unstage to Agents…** does it at any time, for Claude Code, Cursor, Codex, Windsurf, Antigravity and Zed.
+
+To remove the CLI and the skills again, uninstall the extension, run `staged uninstall`, and delete the `cli` folder above.
 
 ## Keys
 
@@ -91,6 +93,8 @@ npm test              # line logic and the client, against the staged CLI
 npm run test:vscode   # the extension in a real VS Code window with a throwaway profile
 ```
 
-The tests run the CLI named by `STAGED_CLI`, else `staged` on `PATH`.
+The CLI that ships is the staged-diff commit pinned in `package.json` under `@melchi/staged`; `npm run bundle` copies it to `cli/`, and packaging and testing do that first. To ship a newer one, run `npm install --save-dev github:mdulc928/staged-diff#<commit>`. To open a project with this folder as the extension, run `code --extensionDevelopmentPath="$PWD" /path/to/your/project`.
+
+The tests run the CLI named by `STAGED_CLI`, else the pinned one.
 
 There is no build step. `lib/client.js` talks to `staged serve`; [SPEC.md](https://github.com/mdulc928/staged-diff/blob/main/SPEC.md) in staged-diff documents the protocol, which any other editor can use.

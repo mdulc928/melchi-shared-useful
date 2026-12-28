@@ -31,10 +31,12 @@ class Model {
 	 * @param {vscode.Memento} memory
 	 * @param {vscode.LogOutputChannel} log
 	 * @param {() => string} command the CLI to run
+	 * @param {() => Promise<void>} prepare makes sure there is a CLI; may change `command`
 	 */
-	constructor(memory, log, command) {
+	constructor(memory, log, command, prepare) {
 		this.memory = memory;
 		this.command = command;
+		this.prepare = prepare;
 		this.log = log;
 		/** @type {vscode.EventEmitter<void>} */
 		this.changed = new vscode.EventEmitter();
@@ -93,6 +95,9 @@ class Model {
 	/** One reload; failures become the `failed` state instead of a rejection. */
 	async load() {
 		try {
+			const before = this.command();
+			await this.prepare();
+			if (this.command() !== before) this.connect();
 			if (!this.client) {
 				this.state = 'noFolder';
 				this.session = undefined;

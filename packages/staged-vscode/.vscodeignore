@@ -2,3 +2,5 @@ test/**
 jsconfig.json
 node_modules/**
 *.vsix
+scripts/**
+.gitignore

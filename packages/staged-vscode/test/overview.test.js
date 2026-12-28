@@ -74,3 +74,12 @@ test('writes text into the page without letting it add markup', () => {
 	assert.doesNotMatch(page, /<h2>Summary/);
 	assert.match(overview(undefined, 0), /No intent or summary yet/);
 });
+
+test('a Markdown list loses the semicolons left from its sentence', () => {
+	assert.deepEqual(blocks('Review:\n- one (L1); \n- run `a;`\n- two.'), [
+		{ kind: 'text', text: 'Review:' },
+		{ kind: 'item', text: 'one (L1)' },
+		{ kind: 'item', text: 'run `a;`' },
+		{ kind: 'item', text: 'two.' }
+	]);
+});

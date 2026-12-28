@@ -143,6 +143,7 @@ test('names a session by its intent, then its summary, then its ID', () => {
 	assert.equal(sessionName({ ...session, intent: { text: '' } }), 'What changed');
 	assert.equal(sessionName({ session: 'abc', summary: ' ', intent: { text: '' } }), 'abc');
 	assert.equal(sessionName({ ...session, intent: { text: 'one two three' } }, 8), 'one two…');
+	assert.equal(sessionName({ ...session, intent: { text: 'Fix `a.ts`:\n- one' } }), 'Fix a.ts:');
 });
 
 test('wraps text into rows of whole words', () => {

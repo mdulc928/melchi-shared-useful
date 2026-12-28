@@ -22,6 +22,9 @@ node_modules
 /static/
 **/static/
 
+# The staged CLI the extension ships
+packages/staged-vscode/cli
+
 # Python
 __pycache__
 **/__pycache__

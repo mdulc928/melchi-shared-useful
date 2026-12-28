@@ -47,7 +47,9 @@ const lineRange = (comment) =>
  */
 const notes = (text, icon) =>
 	blocks(text)
-		.flatMap((block) => wrap((block.kind === 'item' ? '• ' : '') + block.text))
+		.flatMap((block) =>
+			wrap((block.kind === 'item' ? '• ' : '') + block.text.replace(/`([^`]+)`/g, '$1'))
+		)
 		.map((note, index) => ({ note, icon: index ? 'blank' : icon }));
 
 /** @param {Note} element */

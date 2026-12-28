@@ -77,7 +77,8 @@ function blocks(text) {
 			found.push({ kind: 'heading', text: heading[1].trim() });
 			joined = false;
 		} else if (item) {
-			found.push({ kind: 'item', text: item[1].trim() });
+			// A `;` that separated the items when they were one sentence says nothing in a list.
+			found.push({ kind: 'item', text: item[1].trim().replace(/\s*;$/, '') });
 			joined = true;
 		} else if (joined && last) last.text += ' ' + line.trim();
 		else {

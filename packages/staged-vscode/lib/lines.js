@@ -250,12 +250,14 @@ function wrap(text, width = 34) {
 }
 
 /**
- * What a session is called in the UI: the request behind it, else its summary, else its ID.
+ * What a session is called in the UI: the request behind it, else its summary, else its ID. Names are plain text, so
+ * the backticks around code go.
  * @param {{session: string, summary: string, intent: {text: string}}} session
  * @param {number} [limit]
  */
 function sessionName({ session, summary, intent }, limit = 80) {
-	const name = (intent.text.trim() || summary.trim() || session).split('\n')[0];
+	const line = (intent.text.trim() || summary.trim() || session).split('\n')[0];
+	const name = line.replace(/`([^`]+)`/g, '$1');
 	return name.length > limit ? name.slice(0, limit - 1).trimEnd() + '…' : name;
 }
 

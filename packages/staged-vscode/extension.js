@@ -1,4 +1,6 @@
 // Staged for VS Code: review, comment on and apply staged sessions. The CLI's `serve` command does the work.
+const os = require('node:os');
+const path = require('node:path');
 const vscode = require('vscode');
 const { CONFIRM, RequestError } = require('./lib/client');
 const { Comments } = require('./lib/comments');
@@ -7,6 +9,7 @@ const { hunkBeside, mapLine, selectedLines, sessionName } = require('./lib/lines
 const { runCli } = require('./lib/cli');
 const { Model } = require('./lib/model');
 const { overview } = require('./lib/overview');
+const { agents, setUp } = require('./lib/setup');
 const { TEXT, Texts } = require('./lib/texts');
 const { Tools } = require('./lib/tools');
 const { FeedbackTree, FilesTree, SessionsTree } = require('./lib/trees');
@@ -18,15 +21,61 @@ const { FeedbackTree, FilesTree, SessionsTree } = require('./lib/trees');
 const EMPTY = 'staged-empty';
 /** Scheme for the session's intent and summaries. */
 const INFO = 'staged-info';
+/** Global state key: whether the skills were offered after the CLI was set up. */
+const OFFERED = 'staged.skillsOffered';
 
 /** @param {vscode.ExtensionContext} context */
 function activate(context) {
 	const log = vscode.window.createOutputChannel('Staged', { log: true });
 
-	/** The configured CLI. */
-	const command = () => vscode.workspace.getConfiguration('staged').get('path', '') || 'staged';
+	/** The configured CLI; `staged` means nobody chose one. */
+	const configured = () => vscode.workspace.getConfiguration('staged').get('path', '') || 'staged';
+	/** The copy this extension set up, when there is no other. @type {import('./lib/setup').Installed | undefined} */
+	let managed;
+	/** @type {Promise<void> | undefined} */
+	let prepared;
+	/** The CLI to run. */
+	const command = () => (configured() === 'staged' && managed?.command) || configured();
 
-	const model = new Model(context.workspaceState, log, command);
+	/** Sets up the CLI for someone who has none. A failure is tried again on the next reload. */
+	const prepare = () => {
+		if (configured() !== 'staged') return Promise.resolve();
+		prepared ??= (async () => {
+			managed = await setUp({
+				bundle: context.asAbsolutePath('cli'),
+				version: context.extension.packageJSON.version,
+				home: os.homedir(),
+				env: process.env,
+				windows: process.platform === 'win32'
+			});
+			const variables = context.environmentVariableCollection;
+			variables.clear();
+			if (!managed) return;
+			log.info(`Using the CLI that comes with the extension: ${managed.command}`);
+			variables.description = 'Adds the staged command';
+			variables.append('PATH', path.delimiter + managed.bin);
+			void offerSkills();
+		})().catch((error) => {
+			prepared = undefined;
+			throw error;
+		});
+		return prepared;
+	};
+
+	/** Agents need the skills to stage anything, so ask once after the CLI was set up. */
+	const offerSkills = async () => {
+		if (context.globalState.get(OFFERED)) return;
+		await context.globalState.update(OFFERED, true);
+		const found = agents(os.homedir()).filter((agent) => agent.used);
+		const names = found.map((agent) => agent.name).join(', ') || 'your agent';
+		const answer = await vscode.window.showInformationMessage(
+			`Staged is set up. Add its /stage and /unstage skills to ${names}?`,
+			'Add Skills…'
+		);
+		if (answer) await vscode.commands.executeCommand('staged.installSkills');
+	};
+
+	const model = new Model(context.workspaceState, log, command, prepare);
 	/**
 	 * @param {string[]} args
 	 * @param {string} [input]
@@ -422,7 +471,31 @@ function activate(context) {
 
 	/** @type {Record<string, (...args: any[]) => unknown>} */
 	const handlers = {
-		refresh: () => model.refresh(),
+		refresh: () => {
+			prepared = undefined; // The CLI may have been installed or removed since.
+			return model.refresh();
+		},
+		installSkills: async () => {
+			const chosen = await vscode.window.showQuickPick(
+				agents(os.homedir()).map((agent) => ({
+					label: agent.name,
+					description: `~/${agent.skills}`,
+					picked: agent.used,
+					id: agent.id
+				})),
+				{ canPickMany: true, placeHolder: 'Agents to add the /stage and /unstage skills to' }
+			);
+			if (!chosen?.length) return;
+			for (const { id } of chosen)
+				await runCli({
+					command: command(),
+					cwd: model.folder || os.homedir(),
+					args: ['install-skill', '--tool', id]
+				});
+			vscode.window.showInformationMessage(
+				`Added /stage and /unstage to ${chosen.map((item) => item.label).join(', ')}. Agents that are running may need a restart.`
+			);
+		},
 		switchSession: async () => {
 			await model.refresh();
 			const items = model.sessions
@@ -772,6 +845,7 @@ function activate(context) {
 		}),
 		vscode.workspace.onDidChangeConfiguration((event) => {
 			if (event.affectsConfiguration('staged.path')) {
+				prepared = undefined;
 				model.connect();
 				void model.refresh();
 			} else if (event.affectsConfiguration('staged.inlineHunks')) update();

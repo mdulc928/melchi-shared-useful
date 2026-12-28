@@ -19,6 +19,7 @@ function run(suite) {
 		XDG_CONFIG_HOME: path.join(base, 'config'),
 		STAGED_SHELL_ID: 'vscode-test'
 	};
+	const setup = path.basename(suite) === 'setup.js';
 	delete env.ELECTRON_RUN_AS_NODE; // Set when this runs from an editor's own terminal.
 	for (const key of Object.keys(env))
 		if (key.startsWith('VSCODE_') && key !== 'VSCODE_PATH') delete env[key];
@@ -73,7 +74,7 @@ function run(suite) {
 	fs.writeFileSync(
 		path.join(base, 'user', 'User', 'settings.json'),
 		JSON.stringify({
-			'staged.path': cli,
+			...(setup ? {} : { 'staged.path': cli }),
 			'workbench.startupEditor': 'none',
 			'update.mode': 'none',
 			'telemetry.telemetryLevel': 'off',
@@ -82,6 +83,16 @@ function run(suite) {
 			'git.openRepositoryInParentFolders': 'never'
 		})
 	);
+
+	if (setup) {
+		env.HOME = path.join(base, 'home');
+		fs.mkdirSync(path.join(env.HOME, '.claude'), { recursive: true });
+		env.PATH = (env.PATH || '')
+			.split(path.delimiter)
+			.filter((folder) => !fs.existsSync(path.join(folder, 'staged')))
+			.join(path.delimiter);
+		env.VSCODE_CLI = '1'; // Keeps VS Code from replacing PATH with the login shell's.
+	}
 
 	const report = path.join(base, 'report.txt');
 	const child = spawn(
@@ -129,5 +140,5 @@ function run(suite) {
 
 const suites = process.env.STAGED_SUITE
 	? [process.env.STAGED_SUITE]
-	: ['suite.js', 'tools.js'].map((name) => path.join(__dirname, name));
+	: ['suite.js', 'tools.js', 'setup.js'].map((name) => path.join(__dirname, name));
 suites.forEach(run);
