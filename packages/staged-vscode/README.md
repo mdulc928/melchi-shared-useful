@@ -50,26 +50,26 @@ It runs `staged` from `PATH`, which must have the `serve` command. Set `staged.p
 
 On macOS press `Cmd+'`, elsewhere `Ctrl+'`, then:
 
-| Key | Action |
-| --- | --- |
-| `S` | Switch session |
-| `C` | Comment on the selection |
-| `Y` | Copy all open feedback for the agent |
-| `N` / `P` | Next / previous hunk |
-| `A` / `O` | Apply the hunk at the cursor, or only the selected lines / keep your side |
-| `E` | Edit the proposed lines of the hunk |
-| `V` / `F` | Peek at the hunk / at every hunk in the file |
-| `D` | Open the full diff |
-| `T` | Files as a folder tree / grouped by status |
-| `K` | Check the proposal |
-| `M` | Move the hunk at the cursor, or only the selected lines, to another session |
+| Key       | Action                                                                      |
+| --------- | --------------------------------------------------------------------------- |
+| `S`       | Switch session                                                              |
+| `C`       | Comment on the selection                                                    |
+| `Y`       | Copy all open feedback for the agent                                        |
+| `N` / `P` | Next / previous hunk                                                        |
+| `A` / `O` | Apply the hunk at the cursor, or only the selected lines / keep your side   |
+| `E`       | Edit the proposed lines of the hunk                                         |
+| `V` / `F` | Peek at the hunk / at every hunk in the file                                |
+| `D`       | Open the full diff                                                          |
+| `T`       | Files as a folder tree / grouped by status                                  |
+| `K`       | Check the proposal                                                          |
+| `M`       | Move the hunk at the cursor, or only the selected lines, to another session |
 
 ## Settings
 
-| Setting | Default | Use |
-| --- | --- | --- |
-| `staged.path` | `staged` | The CLI to run |
-| `staged.inlineHunks` | `true` | Mark hunks in workspace files |
+| Setting              | Default  | Use                           |
+| -------------------- | -------- | ----------------------------- |
+| `staged.path`        | `staged` | The CLI to run                |
+| `staged.inlineHunks` | `true`   | Mark hunks in workspace files |
 
 The extension also makes the input of VS Code's comment boxes transparent by default, so it is one flat colour while you edit. This applies to every extension's comment boxes; set `editorCommentsWidget.replyInputBackground` in `workbench.colorCustomizations` to change it.
 
