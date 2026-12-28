@@ -5,7 +5,7 @@ const vscode = require('vscode');
 const { CONFIRM, RequestError } = require('./lib/client');
 const { Comments } = require('./lib/comments');
 const { Inline, plainEditors } = require('./lib/inline');
-const { hunkBeside, mapLine, selectedLines, sessionName } = require('./lib/lines');
+const { hunkBeside, mapLine, selectedLines, sessionGroups, sessionName } = require('./lib/lines');
 const { runCli } = require('./lib/cli');
 const { Model } = require('./lib/model');
 const { overview } = require('./lib/overview');
@@ -498,28 +498,18 @@ function activate(context) {
 		},
 		switchSession: async () => {
 			await model.refresh();
-			const items = model.sessions
-				.map((row) => ({
-					id: row.session,
-					label: `${row.session === model.session?.session ? '$(check) ' : ''}${sessionName(row)}`,
-					row,
-					description: [
-						`${row.changes} file${row.changes === 1 ? '' : 's'}`,
-						row.open_comments && `${row.open_comments} open feedback`,
-						row.branch,
-						row.reverse && 'reversed',
-						row.done_at !== null && 'done'
-					]
-						.filter(Boolean)
-						.join(' · '),
-					detail: row.intent.text.trim() ? row.summary.split('\n')[0] : undefined
-				}))
-				.sort((a, b) => Number(a.row.done_at !== null) - Number(b.row.done_at !== null));
-			if (!items.length)
+			if (!model.sessions.length)
 				return vscode.window.showInformationMessage('No staged sessions for this workspace.');
+			const items = sessionGroups(model.sessions, model.session?.session).flatMap((group) => [
+				{ label: group.name, kind: vscode.QuickPickItemKind.Separator, id: '' },
+				...group.items.map(({ row, facts }) => ({
+					label: sessionName(row),
+					detail: facts,
+					id: row.session
+				}))
+			]);
 			const picked = await vscode.window.showQuickPick(items, {
 				placeHolder: 'Session to review',
-				matchOnDescription: true,
 				matchOnDetail: true
 			});
 			return picked && model.choose(picked.id);

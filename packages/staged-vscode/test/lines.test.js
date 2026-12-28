@@ -11,6 +11,7 @@ const {
 	hunkMarkdown,
 	mapLine,
 	selectedLines,
+	sessionGroups,
 	sessionName,
 	wrap
 } = require('../lib/lines');
@@ -156,4 +157,36 @@ test('quotes a selection only when it is part of the line', () => {
 	assert.equal(focusedText('  return 42', 9, 11), '42');
 	assert.equal(focusedText('  return 42', 0, 11), undefined);
 	assert.equal(focusedText('  return 42', 4, 4), undefined);
+});
+
+test('groups the sessions to choose from, with one line of facts each', () => {
+	const row = (session, more) => ({
+		session,
+		changes: 2,
+		open_comments: 0,
+		branch: 'main',
+		reverse: false,
+		done_at: null,
+		...more
+	});
+	const rows = [
+		row('old', { done_at: 5, changes: 0 }),
+		row('empty', { changes: 0 }),
+		row('other', { changes: 1, open_comments: 1, reverse: true }),
+		row('here')
+	];
+	const shown = (sessions, current) =>
+		sessionGroups(sessions, current).map(({ name, items }) => [
+			name,
+			...items.map((item) => `${item.row.session}: ${item.facts}`)
+		]);
+	assert.deepEqual(shown(rows, 'here'), [
+		['Reviewing now', 'here: 2 files  ·  main'],
+		['Open', 'other: 1 file  ·  1 open comment  ·  reversed  ·  main'],
+		['Nothing staged', 'empty: No files  ·  main'],
+		['Done', 'old: No files  ·  main']
+	]);
+	assert.deepEqual(shown([row('a'), row('b', { branch: null })], undefined), [
+		['Open', 'a: 2 files  ·  main', 'b: 2 files']
+	]);
 });

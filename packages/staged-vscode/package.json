@@ -2,7 +2,7 @@
 	"name": "staged-vscode",
 	"displayName": "Staged",
 	"description": "Review, comment on and apply staged agent proposals inside VS Code.",
-	"version": "0.4.0",
+	"version": "0.4.1",
 	"publisher": "melchi",
 	"license": "MIT",
 	"private": true,

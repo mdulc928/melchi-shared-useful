@@ -261,10 +261,46 @@ function sessionName({ session, summary, intent }, limit = 80) {
 	return name.length > limit ? name.slice(0, limit - 1).trimEnd() + '…' : name;
 }
 
+/** @typedef {import('./model').SessionRow} SessionRow */
+
+/**
+ * The sessions to choose from, in named groups without the empty ones. Each has one line of facts.
+ * @param {SessionRow[]} sessions
+ * @param {string | undefined} current the loaded session's ID
+ * @returns {{name: string, items: {row: SessionRow, facts: string}[]}[]}
+ */
+function sessionGroups(sessions, current) {
+	/** @param {SessionRow} row */
+	const facts = (row) =>
+		[
+			row.changes ? `${row.changes} file${row.changes === 1 ? '' : 's'}` : 'No files',
+			row.open_comments && `${row.open_comments} open comment${row.open_comments === 1 ? '' : 's'}`,
+			row.reverse && 'reversed',
+			row.branch
+		]
+			.filter(Boolean)
+			.join('  ·  ');
+	/** @param {SessionRow} row */
+	const group = (row) => {
+		if (row.session === current) return 'Reviewing now';
+		if (row.done_at !== null) return 'Done';
+		return row.changes ? 'Open' : 'Nothing staged';
+	};
+	return ['Reviewing now', 'Open', 'Nothing staged', 'Done']
+		.map((name) => ({
+			name,
+			items: sessions
+				.filter((row) => group(row) === name)
+				.map((row) => ({ row, facts: facts(row) }))
+		}))
+		.filter(({ items }) => items.length);
+}
+
 module.exports = {
 	folderTree,
 	wrap,
 	sessionName,
+	sessionGroups,
 	extent,
 	hunkAt,
 	hunkBeside,
