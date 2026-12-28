@@ -8,7 +8,7 @@ Review the changes an agent staged with [`/stage`](https://github.com/mdulc928/s
 - **Selected lines**: select part of a hunk, on either side of a diff, to apply or keep only those lines.
 - **Comments**: select code and press `Cmd+' C`, or use the `+` in the gutter. Edit, resolve, reopen and delete comments where they are. They follow their lines when the agent revises the file.
 - **Copy for the agent**: copy one comment, one file's, or all open feedback as a prompt.
-- **Sessions**: the sidebar lists this worktree's sessions by the request behind them. Open one to see its intent and files, and go back with **All Sessions**. The status bar switches too. Everything refreshes when the agent changes the session.
+- **Sessions**: the sidebar lists this worktree's sessions by the request behind them. Open one to see its intent, references, summary and files, and go back with **All Sessions** at the top. Lists in an intent are shown as lists, whether written as Markdown or as "topic: one; two; three". The status bar switches too. Everything refreshes when the agent changes the session.
 - **Mark as done**: finish a session and choose whether to keep it, clear its proposals or delete it. Done sessions move to their own group and can be reopened.
 - **Tree or status**: show a session's files as a folder tree or grouped by status, as `t` does in `staged tui`.
 - **Summaries**: expand a file or session to read its summary, or use **Show Summaries** to expand them all.

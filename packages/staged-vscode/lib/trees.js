@@ -2,6 +2,7 @@
 const path = require('node:path');
 const vscode = require('vscode');
 const { folderTree, sessionName, wrap } = require('./lines');
+const { blocks } = require('./overview');
 
 /** @typedef {import('./model').Model} Model */
 /** @typedef {import('./model').ProposedFile} ProposedFile */
@@ -10,7 +11,6 @@ const { folderTree, sessionName, wrap } = require('./lines');
 /** @typedef {{group: string, files: ProposedFile[]}} StatusGroup */
 /** @typedef {import('./lines').Folder<ProposedFile>} Folder */
 /** @typedef {{done: SessionRow[]}} DoneGroup */
-/** @typedef {{back: true}} Back the row that returns to the list of sessions */
 /** @typedef {{note: string, icon?: string, link?: string}} Note one row of text under a file or session */
 /** @typedef {{commentsOn: string, comments: Feedback[]}} FeedbackGroup */
 
@@ -46,7 +46,9 @@ const lineRange = (comment) =>
  * @returns {Note[]}
  */
 const notes = (text, icon) =>
-	wrap(text).map((note, index) => ({ note, icon: index ? 'blank' : icon }));
+	blocks(text)
+		.flatMap((block) => wrap((block.kind === 'item' ? '• ' : '') + block.text))
+		.map((note, index) => ({ note, icon: index ? 'blank' : icon }));
 
 /** @param {Note} element */
 function noteItem({ note, icon, link }) {
@@ -174,7 +176,7 @@ class SessionsTree {
 
 /**
  * Proposed files, grouped by status in the order the CLI lists them or as a folder tree.
- * @implements {vscode.TreeDataProvider<Back | StatusGroup | Folder | ProposedFile | Note>}
+ * @implements {vscode.TreeDataProvider<StatusGroup | Folder | ProposedFile | Note>}
  */
 class FilesTree {
 	/** @param {Model} model */
@@ -183,7 +185,7 @@ class FilesTree {
 		this.onDidChangeTreeData = /** @type {vscode.Event<any>} */ (model.onDidChange);
 	}
 
-	/** @param {Back | StatusGroup | Folder | ProposedFile | Note} [element] */
+	/** @param {StatusGroup | Folder | ProposedFile | Note} [element] */
 	getChildren(element) {
 		if (element) {
 			if ('files' in element) return element.files;
@@ -198,10 +200,7 @@ class FilesTree {
 			if (group) group.files.push(file);
 			else groups.push({ group: file.status, files: [file] });
 		}
-		// A row, because VS Code hides a view's title buttons until the pointer is over it.
-		return this.model.session
-			? [/** @type {Back} */ ({ back: true }), ...(this.model.tree ? folderTree(files) : groups)]
-			: [];
+		return this.model.tree ? folderTree(files) : groups;
 	}
 
 	/**
@@ -218,16 +217,8 @@ class FilesTree {
 		return { open, shown: [added && `+${added}`, removed && `−${removed}`, open && `● ${open}`] };
 	}
 
-	/** @param {Back | StatusGroup | Folder | ProposedFile | Note} element */
+	/** @param {StatusGroup | Folder | ProposedFile | Note} element */
 	getTreeItem(element) {
-		if ('back' in element) {
-			const item = new vscode.TreeItem('All Sessions');
-			item.id = 'back';
-			item.iconPath = new vscode.ThemeIcon('arrow-left');
-			item.description = String(this.model.sessions.length);
-			item.command = { command: 'staged.showSessions', title: 'All Sessions' };
-			return item;
-		}
 		if ('note' in element) return noteItem(element);
 		if ('files' in element || 'folder' in element) {
 			const [label, id, files] =

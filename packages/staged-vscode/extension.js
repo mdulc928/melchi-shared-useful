@@ -6,6 +6,7 @@ const { Inline, plainEditors } = require('./lib/inline');
 const { hunkBeside, mapLine, selectedLines, sessionName } = require('./lib/lines');
 const { runCli } = require('./lib/cli');
 const { Model } = require('./lib/model');
+const { overview } = require('./lib/overview');
 const { TEXT, Texts } = require('./lib/texts');
 const { Tools } = require('./lib/tools');
 const { FeedbackTree, FilesTree, SessionsTree } = require('./lib/trees');
@@ -58,6 +59,16 @@ function activate(context) {
 	let seen;
 	let quiet = 0;
 
+	/** @type {vscode.WebviewView | undefined} */
+	let overviewView;
+	/** Writes the Session panel. A native view shows text without line breaks, so this one is a page. */
+	const showOverview = () => {
+		if (!overviewView) return;
+		const page = overview(model.session, model.sessions.length);
+		// Assigning the page again would scroll it back to the top.
+		if (overviewView.webview.html !== page) overviewView.webview.html = page;
+	};
+
 	/** Redraws everything that depends on open editors. */
 	const draw = () => {
 		inline.draw().catch((error) => log.error(String(error)));
@@ -94,9 +105,7 @@ function activate(context) {
 			]
 				.filter(Boolean)
 				.join(' · ') || undefined;
-		// The one place in a native view where text wraps, so the request can be read in full.
-		filesView.message =
-			session && (session.intent.text.trim() || session.summary.trim() || undefined);
+		showOverview();
 		feedbackView.badge = open ? { value: open, tooltip: `${open} open` } : undefined;
 		const pending = session?.files.filter((file) => file.status !== 'APPLIED').length || 0;
 		status.text = `$(diff-multiple) ${session ? sessionName(session, 24) : 'staged'} · ${pending}${open ? ` $(comment) ${open}` : ''}`;
@@ -679,6 +688,19 @@ function activate(context) {
 		filesView,
 		feedbackView,
 		model.onDidChange(update),
+		vscode.window.registerWebviewViewProvider('staged.overview', {
+			resolveWebviewView: (view) => {
+				overviewView = view;
+				view.webview.options = {
+					enableCommandUris: ['staged.showSessions'],
+					localResourceRoots: []
+				};
+				view.onDidDispose(() => {
+					if (overviewView === view) overviewView = undefined;
+				});
+				showOverview();
+			}
+		}),
 		vscode.workspace.registerFileSystemProvider(TEXT, texts, { isCaseSensitive: true }),
 		vscode.languages.registerCodeLensProvider({ scheme: 'file' }, inline),
 		vscode.workspace.registerTextDocumentContentProvider(EMPTY, {
@@ -709,7 +731,7 @@ function activate(context) {
 		})
 	);
 	const ready = model.refresh();
-	return { model, comments, inline, trees, tools, ready };
+	return { model, comments, inline, trees, tools, ready, page: () => overviewView?.webview.html };
 }
 
 /**

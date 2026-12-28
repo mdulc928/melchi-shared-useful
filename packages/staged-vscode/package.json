@@ -2,7 +2,7 @@
 	"name": "staged-vscode",
 	"displayName": "Staged",
 	"description": "Review, comment on and apply staged agent proposals inside VS Code.",
-	"version": "0.1.0",
+	"version": "0.2.0",
 	"publisher": "melchi",
 	"license": "MIT",
 	"private": true,
@@ -469,14 +469,23 @@
 					"when": "staged.page != session"
 				},
 				{
+					"id": "staged.overview",
+					"name": "Session",
+					"type": "webview",
+					"when": "staged.page == session",
+					"initialSize": 6
+				},
+				{
 					"id": "staged.files",
 					"name": "Proposed Changes",
-					"when": "staged.page == session"
+					"when": "staged.page == session",
+					"initialSize": 5
 				},
 				{
 					"id": "staged.feedback",
 					"name": "Feedback",
-					"when": "staged.page == session"
+					"when": "staged.page == session",
+					"initialSize": 2
 				}
 			]
 		},
@@ -1012,6 +1021,16 @@
 					"command": "staged.removeBase",
 					"when": "view == staged.files && staged.based",
 					"group": "4_move@4"
+				},
+				{
+					"command": "staged.editIntent",
+					"when": "view == staged.overview",
+					"group": "navigation@1"
+				},
+				{
+					"command": "staged.showSessions",
+					"when": "view == staged.files",
+					"group": "0_sessions@1"
 				}
 			],
 			"view/item/context": [

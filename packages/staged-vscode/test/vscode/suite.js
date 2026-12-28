@@ -15,7 +15,7 @@ exports.run = async () => {
 	const extension = /** @type {vscode.Extension<any>} */ (
 		vscode.extensions.getExtension('melchi.staged-vscode')
 	);
-	const { model, comments, inline, trees, ready } = await extension.activate();
+	const { model, comments, inline, trees, ready, page } = await extension.activate();
 	await ready;
 	const run = (name, ...args) => vscode.commands.executeCommand('staged.' + name, ...args);
 	const lenses = async () =>
@@ -375,6 +375,19 @@ exports.run = async () => {
 			}
 		],
 		[
+			'shows the intent and the way back in the Session panel',
+			async () => {
+				await vscode.commands.executeCommand('staged.overview.focus');
+				await until('the panel', () =>
+					page()?.includes('Make the stats helpers tolerate empty input.')
+				);
+				assert.match(page(), /All Sessions <span>2</);
+				await model.choose('second');
+				await until('the other session', () => page()?.includes('No intent or summary yet.'));
+				await model.choose('first');
+			}
+		],
+		[
 			'shows files as a folder tree',
 			async () => {
 				const { files } = trees;
@@ -385,22 +398,21 @@ exports.run = async () => {
 						.map((item) => [item.label, item.description]);
 				assert.deepEqual(
 					rows().map(([label]) => label),
-					['All Sessions', 'New file', 'Modified', 'Deleted']
+					['New file', 'Modified', 'Deleted']
 				);
 				await run('viewAsTree');
 				assert.deepEqual(rows(), [
-					['All Sessions', '2'],
 					['src', '2  +5  −4  ● 2'],
 					['old.txt', '−1']
 				]);
-				const inside = files.getChildren(files.getChildren()[1]);
+				const inside = files.getChildren(files.getChildren()[0]);
 				assert.deepEqual(
 					inside.map((item) => item.path),
 					['src/new.py', 'src/stats.py']
 				);
 				assert.equal(files.getTreeItem(inside[0]).description, '+1'); // the row above already names the folder
 				await run('viewByStatus');
-				assert.equal(rows()[1][0], 'New file');
+				assert.equal(rows()[0][0], 'New file');
 			}
 		],
 		[
