@@ -4,9 +4,9 @@ const { execFileSync, spawn } = require('node:child_process');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const { CLI: cli } = require('../cli');
 
 const extension = path.join(__dirname, '..', '..');
-const cli = path.join(extension, '..', '..', 'staged');
 const editor = process.env.VSCODE_PATH || '/Applications/Visual Studio Code.app/Contents/MacOS/Code';
 /** @param {string} suite the module to run inside VS Code */
 function run(suite) {

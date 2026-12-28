@@ -1,13 +1,12 @@
-// Talks to the CLI in this checkout, in a throwaway repository and staging root.
+// Talks to the staged CLI (see cli.js) in a throwaway repository and staging root.
 const assert = require('node:assert/strict');
 const { execFileSync } = require('node:child_process');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { test } = require('node:test');
-const { Client, ServerError } = require('../lib/client');
-
-const CLI = path.join(__dirname, '..', '..', '..', 'staged');
+const { Client, PROTOCOL, ServerError } = require('../lib/client');
+const { CLI } = require('./cli');
 
 test('loads sessions, rejects failures and reports a missing or old CLI', { skip: process.platform === 'win32' }, async (t) => {
   const base = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'staged-client-')));
@@ -39,4 +38,28 @@ test('loads sessions, rejects failures and reports a missing or old CLI', { skip
   const old = path.join(base, 'old');
   fs.writeFileSync(old, `#!/bin/sh\necho "staged: error: argument command: invalid choice: 'serve'" >&2\nexit 2\n`, { mode: 0o755 });
   await assert.rejects(open(old).request('hello'), /no serve command/);
+});
+
+test('sends nothing but hello to a CLI with another protocol', { skip: process.platform === 'win32' }, async (t) => {
+  const base = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'staged-protocol-')));
+  t.after(() => fs.rmSync(base, { recursive: true, force: true }));
+  for (const [protocol, advice] of /** @type {[number, RegExp][]} */ ([[PROTOCOL + 1, /Update the Staged extension/], [PROTOCOL - 1, /Update the CLI/]])) {
+    const received = path.join(base, `received-${protocol}`);
+    const command = path.join(base, `cli-${protocol}`);
+    fs.writeFileSync(command, `#!/bin/sh
+while read -r line; do
+  echo "$line" >> "${received}"
+  echo '{"jsonrpc":"2.0","id":1,"result":{"protocol":${protocol}}}'
+done
+`, { mode: 0o755 });
+    const client = new Client({ command, cwd: base, log: () => {}, onChanged: () => {} });
+    const results = await Promise.allSettled([client.request('apply', { yes: true }), client.request('sessions')]);
+    for (const result of results) {
+      assert.equal(result.status, 'rejected');
+      assert.ok(result.reason instanceof ServerError);
+      assert.match(result.reason.message, advice);
+    }
+    const methods = fs.readFileSync(received, 'utf8').trim().split('\n').map((line) => JSON.parse(line).method);
+    assert.deepEqual(methods, ['hello']);
+  }
 });

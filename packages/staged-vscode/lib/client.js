@@ -4,6 +4,8 @@ const readline = require('node:readline');
 
 /** Error code `staged serve` uses for a question the user must answer first. */
 const CONFIRM = 2;
+/** The `staged serve` protocol this extension speaks. */
+const PROTOCOL = 1;
 
 /** A failed request, with the server's error code. */
 class RequestError extends Error {
@@ -17,7 +19,7 @@ class RequestError extends Error {
   }
 }
 
-/** The CLI is missing, too old, or stopped. */
+/** The CLI is missing, too old, too new, or stopped. */
 class ServerError extends Error {}
 
 /** One `staged serve` process, started on the first request and again after it stops. */
@@ -32,9 +34,11 @@ class Client {
     /** @type {Map<number, {resolve: (value: any) => void, reject: (error: Error) => void}>} */
     this.pending = new Map();
     this.nextId = 0;
+    /** Settles once the running server's protocol is known. */
+    this.ready = Promise.resolve();
   }
 
-  /** Starts the process and wires its streams. */
+  /** Starts the process, wires its streams and checks its protocol. */
   start() {
     const { command, cwd, log } = this.options;
     // npm installs a .cmd shim on Windows, which only a shell can run.
@@ -66,6 +70,17 @@ class Client {
         : `staged serve stopped (exit ${code}). ${stderr.trim().split('\n').pop() || ''}`.trim()));
     });
     readline.createInterface({ input: child.stdout }).on('line', (line) => this.receive(line));
+    this.ready = this.send('hello').then(({ protocol }) => {
+      if (protocol === PROTOCOL) return;
+      const update = protocol > PROTOCOL ? 'Update the Staged extension.' : 'Update the CLI or set staged.path.';
+      const error = new ServerError(`The staged CLI at "${command}" speaks protocol ${protocol}, but this extension needs ${PROTOCOL}. ${update}`);
+      stopped(error);
+      child.stdin.end();
+      throw error;
+    }, (error) => {
+      if (error instanceof ServerError) throw error;
+      // The server is running but refused; the request itself then fails with the same reason.
+    });
   }
 
   /** @param {string} line */
@@ -88,12 +103,22 @@ class Client {
   }
 
   /**
+   * Sends a request, starting the server first when needed. Nothing reaches a server with another protocol.
    * @param {string} method
    * @param {Record<string, unknown>} [params]
    * @returns {Promise<any>}
    */
   request(method, params = {}) {
     if (!this.process) this.start();
+    return this.ready.then(() => this.send(method, params));
+  }
+
+  /**
+   * @param {string} method
+   * @param {Record<string, unknown>} [params]
+   * @returns {Promise<any>}
+   */
+  send(method, params = {}) {
     const id = ++this.nextId;
     return new Promise((resolve, reject) => {
       this.pending.set(id, { resolve, reject });
@@ -107,4 +132,4 @@ class Client {
   }
 }
 
-module.exports = { Client, RequestError, ServerError, CONFIRM };
+module.exports = { Client, RequestError, ServerError, CONFIRM, PROTOCOL };

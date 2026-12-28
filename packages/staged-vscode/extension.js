@@ -1,6 +1,4 @@
 // Staged for VS Code: review, comment on and apply staged sessions. The CLI's `serve` command does the work.
-const fs = require('node:fs');
-const path = require('node:path');
 const vscode = require('vscode');
 const { CONFIRM, RequestError } = require('./lib/client');
 const { Comments } = require('./lib/comments');
@@ -24,13 +22,8 @@ const INFO = 'staged-info';
 function activate(context) {
   const log = vscode.window.createOutputChannel('Staged', { log: true });
 
-  /** The configured CLI; run from a checkout for development, that checkout's own. */
-  const command = () => {
-    const configured = vscode.workspace.getConfiguration('staged').get('path', '') || 'staged';
-    const checkout = path.join(context.extensionPath, '..', '..', 'staged');
-    const developing = context.extensionMode === vscode.ExtensionMode.Development && process.platform !== 'win32';
-    return configured === 'staged' && developing && fs.existsSync(checkout) ? checkout : configured;
-  };
+  /** The configured CLI. */
+  const command = () => vscode.workspace.getConfiguration('staged').get('path', '') || 'staged';
 
   const model = new Model(context.workspaceState, log, command);
   /**

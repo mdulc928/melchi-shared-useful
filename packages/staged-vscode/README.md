@@ -1,6 +1,6 @@
 # Staged for VS Code
 
-Review the changes an agent staged with [`/stage`](../../README.md), next to your own code.
+Review the changes an agent staged with [`/stage`](https://github.com/mdulc928/staged-diff#readme), next to your own code.
 
 - **Inline hunks**: open a workspace file and every proposed hunk is marked, with **Apply**, **Keep Mine** and **Comment** above it.
 - **Peek or full diff**: click a hunk's summary to peek at it in place, or **Peek Changes** on a file to open all of its hunks. **Open Full Diff** is on every peek.
@@ -20,7 +20,7 @@ Review the changes an agent staged with [`/stage`](../../README.md), next to you
 
 ## Review a change you already have
 
-This is the other direction, [`/unstage`](../../GUIDE.md#reviewing-a-change-already-in-your-workspace-unstage): the change is in your workspace, such as a checked-out pull request, and you want to review it in parts.
+This is the other direction, [`/unstage`](https://github.com/mdulc928/staged-diff/blob/main/GUIDE.md#reviewing-a-change-already-in-your-workspace-unstage): the change is in your workspace, such as a checked-out pull request, and you want to review it in parts.
 
 1. Choose **Review Workspace Changes…** above the list of sessions, and what to compare with: `HEAD`, or the branch yours started from.
 2. Review the whole change in one session, or copy a request for your agent to split it by intent.
@@ -31,20 +31,20 @@ Reviewing and splitting never change workspace files. Undo a move by moving the 
 
 ## Try it
 
-From a checkout, open your project with the extension loaded:
+The extension needs the [`staged` CLI](https://github.com/mdulc928/staged-diff#install-and-setup). From this folder in a checkout, open your project with the extension loaded:
 
 ```bash
-code --extensionDevelopmentPath="$PWD/editors/vscode" /path/to/your/project
+code --extensionDevelopmentPath="$PWD" /path/to/your/project
 ```
 
 To install it:
 
 ```bash
-cd editors/vscode && npm install && npm run package
+npm install && npm run package
 code --install-extension staged-vscode-0.1.0.vsix
 ```
 
-An installed extension runs `staged` from `PATH`, which must have the `serve` command. Set `staged.path` to use another copy.
+It runs `staged` from `PATH`, which must have the `serve` command. Set `staged.path` to use another copy, such as a staged-diff checkout. If the CLI and the extension speak different protocol versions, the sidebar says which one to update.
 
 ## Keys
 
@@ -84,9 +84,11 @@ The extension also makes the input of VS Code's comment boxes transparent by def
 
 ```bash
 npm install
-npm run typecheck
-npm test              # line logic and the client, against this checkout's CLI
+npm run check         # types
+npm test              # line logic and the client, against the staged CLI
 npm run test:vscode   # the extension in a real VS Code window with a throwaway profile
 ```
 
-There is no build step. `lib/client.js` talks to `staged serve`; [SPEC.md](../../SPEC.md) documents the protocol, which any other editor can use.
+The tests run the CLI named by `STAGED_CLI`, else `staged` on `PATH`.
+
+There is no build step. `lib/client.js` talks to `staged serve`; [SPEC.md](https://github.com/mdulc928/staged-diff/blob/main/SPEC.md) in staged-diff documents the protocol, which any other editor can use.

@@ -8,8 +8,8 @@
   "private": true,
   "repository": {
     "type": "git",
-    "url": "https://github.com/mdulc928/staged-diff.git",
-    "directory": "editors/vscode"
+    "url": "https://github.com/mdulc928/melchi-shared-useful.git",
+    "directory": "packages/staged-vscode"
   },
   "engines": {
     "vscode": "^1.85.0"
@@ -1365,8 +1365,8 @@
   "scripts": {
     "test": "node --test test/*.test.js",
     "test:vscode": "node test/vscode/run.js",
-    "typecheck": "tsc -p jsconfig.json",
-    "package": "vsce package"
+    "check": "tsc -p jsconfig.json",
+    "package": "vsce package --no-dependencies"
   },
   "devDependencies": {
     "@types/node": "^18.0.0",

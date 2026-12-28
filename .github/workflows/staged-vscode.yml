@@ -1,0 +1,39 @@
+name: Staged for VS Code
+on:
+  push:
+    paths: [packages/staged-vscode/**, package-lock.json, .github/workflows/staged-vscode.yml]
+  pull_request:
+    paths: [packages/staged-vscode/**, package-lock.json, .github/workflows/staged-vscode.yml]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    env:
+      STAGED_CLI: ${{ github.workspace }}/staged-diff/staged
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: useful
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          repository: mdulc928/staged-diff
+          path: staged-diff
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'
+      - run: npm ci --workspace=staged-vscode
+        working-directory: useful
+      - run: npm run check --workspace=staged-vscode
+        working-directory: useful
+      - run: npm test --workspace=staged-vscode
+        working-directory: useful
+      - run: npm run package --workspace=staged-vscode
+        working-directory: useful
