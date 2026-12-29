@@ -126,6 +126,20 @@ exports.run = async () => {
 			}
 		],
 		[
+			'opens the session notes when there are some',
+			async () => {
+				await run2('openNotes', []);
+				assert.equal(shown.at(-1), 'This session has no notes.');
+				const notes = ['write', '-s', 'first', '--meta', '-f', 'staged_changes.md'];
+				execFileSync(cli, [...notes, '--text', '# Draft reply'], { cwd: repo });
+				await run2('openNotes', [], { session: 'first' });
+				await until('the preview', () =>
+					vscode.window.tabGroups.activeTabGroup.activeTab?.label.includes('staged_changes.md')
+				);
+				await vscode.commands.executeCommand('workbench.action.closeActiveEditor');
+			}
+		],
+		[
 			'adds, renames and proposes deleting files',
 			async () => {
 				fs.writeFileSync(path.join(repo, 'notes [1].txt'), 'notes\n');

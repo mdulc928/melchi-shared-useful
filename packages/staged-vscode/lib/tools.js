@@ -359,6 +359,15 @@ class Tools {
 				terminal(`exec -s ${session} ${shell} ${shellQuote(line.trim())}`);
 			},
 			openTui: () => terminal(`tui -s ${this.session.session}`),
+			openNotes: async (from) => {
+				const { session } = host.sessionOf(from);
+				const file = await host.cli(['path', '-s', session, '--meta', '-f', 'staged_changes.md']);
+				if (!fs.existsSync(file)) {
+					vscode.window.showInformationMessage('This session has no notes.');
+					return;
+				}
+				await vscode.commands.executeCommand('markdown.showPreview', vscode.Uri.file(file));
+			},
 
 			editIntent: (from) => open(Texts.intentUri(host.sessionOf(from).session)),
 			editSummary: (from) => open(Texts.summaryUri(host.sessionOf(from).session)),

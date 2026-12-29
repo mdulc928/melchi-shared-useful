@@ -2,7 +2,7 @@
 	"name": "staged-vscode",
 	"displayName": "Staged",
 	"description": "Review, comment on and apply staged agent proposals inside VS Code.",
-	"version": "0.5.0",
+	"version": "0.6.0",
 	"publisher": "melchi",
 	"license": "MIT",
 	"private": true,
@@ -361,6 +361,12 @@
 				"title": "Show Intent and Summaries",
 				"category": "Staged",
 				"icon": "$(info)"
+			},
+			{
+				"command": "staged.openNotes",
+				"title": "Open Session Notes",
+				"category": "Staged",
+				"icon": "$(note)"
 			},
 			{
 				"command": "staged.checkProposal",
@@ -780,6 +786,10 @@
 					"when": "staged.hasSession"
 				},
 				{
+					"command": "staged.openNotes",
+					"when": "staged.hasSession"
+				},
+				{
 					"command": "staged.peekFile",
 					"when": "resource in staged.resources"
 				},
@@ -970,6 +980,11 @@
 				},
 				{
 					"command": "staged.showSummary",
+					"when": "view == staged.files",
+					"group": "navigation@2"
+				},
+				{
+					"command": "staged.openNotes",
 					"when": "view == staged.files",
 					"group": "navigation@2"
 				},
@@ -1229,6 +1244,11 @@
 					"command": "staged.copySessionId",
 					"when": "view == staged.sessions && viewItem =~ /^session/",
 					"group": "1_open@3"
+				},
+				{
+					"command": "staged.openNotes",
+					"when": "view == staged.sessions && viewItem =~ /^session/",
+					"group": "1_open@4"
 				},
 				{
 					"command": "staged.renameFile",
