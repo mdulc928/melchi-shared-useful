@@ -13,6 +13,7 @@ const { agents, setUp } = require('./lib/setup');
 const { TEXT, Texts } = require('./lib/texts');
 const { Tools } = require('./lib/tools');
 const { FeedbackTree, FilesTree, SessionsTree } = require('./lib/trees');
+const { View } = require('./lib/view');
 
 /** @typedef {import('./lib/model').ProposedFile} ProposedFile */
 /** @typedef {import('./lib/model').Feedback} Feedback */
@@ -163,6 +164,8 @@ function activate(context) {
 					: [];
 		return uris.map((uri) => model.place(uri)).find(Boolean)?.file;
 	};
+
+	const view = new View(model, () => shownFile()?.path);
 
 	/** Redraws everything that depends on open editors. */
 	const draw = () => {
@@ -830,6 +833,7 @@ function activate(context) {
 		comments,
 		texts,
 		tools,
+		view,
 		status,
 		infoChanged,
 		sessionsView,

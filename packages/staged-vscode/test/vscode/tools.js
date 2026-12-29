@@ -140,6 +140,30 @@ exports.run = async () => {
 			}
 		],
 		[
+			'tells an agent what the window shows',
+			async () => {
+				const windows = () =>
+					JSON.parse(
+						execFileSync(cli, ['serve', '--view', '--json'], { cwd: repo, encoding: 'utf8' })
+					).views;
+				/** @param {(view: any) => boolean} wanted */
+				const seen = (wanted) =>
+					until('the view', () => windows().length === 1 && windows().find(wanted));
+				const editor = await vscode.window.showTextDocument(stats);
+				editor.selection = new vscode.Selection(1, 0, 3, 2);
+				const view = await seen((item) => item.start_line === 2);
+				assert.deepEqual(
+					[view.session, view.file, view.side, view.end_line, view.status, view.unsaved],
+					['first', 'src/stats.py', 'workspace', 4, 'MODIFIED', false]
+				);
+				assert.equal(fs.realpathSync(view.path), fs.realpathSync(stats.fsPath));
+				await vscode.window.showTextDocument(vscode.Uri.file(staged));
+				await seen((item) => item.side === 'staged' && item.file === 'src/stats.py');
+				await vscode.commands.executeCommand('workbench.action.closeAllEditors');
+				await seen((item) => item.session === 'first' && item.file === null);
+			}
+		],
+		[
 			'adds, renames and proposes deleting files',
 			async () => {
 				fs.writeFileSync(path.join(repo, 'notes [1].txt'), 'notes\n');

@@ -15,6 +15,7 @@ Review the changes an agent staged with [`/stage`](https://github.com/mdulc928/s
 - **Summaries**: **File Summary** shows what changes in the file you selected or have open. **Show Intent and Summaries** opens all of them on one page.
 - **Session notes**: **Open Session Notes** previews the notes the agent keeps for you in `staged_changes.md`, such as validation results or a draft reply to a reviewer. It is above the list of proposed changes and in the menu of each session.
 - **Session ID**: it is at the top of the **Session** panel, with **Copy** next to it. **Copy Session ID** is also in the menu of each session in the list.
+- **Ask about what you see**: an agent can run `staged serve --view` to learn which session, file and lines this window shows, so "why is this here?" needs no path. Every window reports its own view. Only positions are shared, and the agent cannot move your view.
 - **Check and format**: **Check Proposal** runs the project's linters and type checkers on the staged files and lists what they find in the Problems panel. **Format Proposal** runs its formatter. **Run Command on Proposal…** runs your tests, or anything else, in a throwaway copy with the proposal applied.
 - **Intent and summaries**: edit them like files; saving writes them to the session.
 - **Your own changes**: start a session, add a file from the explorer, propose deleting or renaming one, or bring your git changes in.

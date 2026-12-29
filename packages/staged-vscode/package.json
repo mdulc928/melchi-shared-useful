@@ -2,7 +2,7 @@
 	"name": "staged-vscode",
 	"displayName": "Staged",
 	"description": "Review, comment on and apply staged agent proposals inside VS Code.",
-	"version": "0.6.0",
+	"version": "0.7.0",
 	"publisher": "melchi",
 	"license": "MIT",
 	"private": true,
@@ -1503,7 +1503,7 @@
 		"package": "vsce package --no-dependencies"
 	},
 	"devDependencies": {
-		"@melchi/staged": "github:mdulc928/staged-diff#2592844dd15314b23f715d207e8bf4c57f6b111b",
+		"@melchi/staged": "github:mdulc928/staged-diff#db668a7feeb33c75243339118ae5bf871a6fa9ed",
 		"@types/node": "^18.0.0",
 		"@types/vscode": "1.85.0",
 		"@vscode/vsce": "^4.1.1",
