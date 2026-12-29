@@ -4,6 +4,7 @@ const path = require('node:path');
 const vscode = require('vscode');
 const { CONFIRM, RequestError } = require('./lib/client');
 const { Comments } = require('./lib/comments');
+const { Imports } = require('./lib/imports');
 const { Inline, plainEditors } = require('./lib/inline');
 const { hunkBeside, mapLine, selectedLines, sessionGroups, sessionName } = require('./lib/lines');
 const { runCli } = require('./lib/cli');
@@ -166,11 +167,13 @@ function activate(context) {
 	};
 
 	const view = new View(model, () => shownFile()?.path);
+	const imports = new Imports(model, context.workspaceState, cli);
 
 	/** Redraws everything that depends on open editors. */
 	const draw = () => {
 		inline.draw().catch((error) => log.error(String(error)));
 		comments.draw().catch((error) => log.error(String(error)));
+		imports.offer().catch((error) => log.error(String(error)));
 	};
 
 	/**
@@ -808,6 +811,7 @@ function activate(context) {
 			return change('comment.resolve');
 		},
 		showSummary: () => vscode.commands.executeCommand('markdown.showPreview', infoUri),
+		setUpImports: (id) => imports.setUp(typeof id === 'string' ? id : undefined),
 		...tools.handlers()
 	};
 

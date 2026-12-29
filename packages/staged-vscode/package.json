@@ -2,7 +2,7 @@
 	"name": "staged-vscode",
 	"displayName": "Staged",
 	"description": "Review, comment on and apply staged agent proposals inside VS Code.",
-	"version": "0.7.0",
+	"version": "0.8.0",
 	"publisher": "melchi",
 	"license": "MIT",
 	"private": true,
@@ -377,6 +377,11 @@
 			{
 				"command": "staged.formatProposal",
 				"title": "Format Proposal",
+				"category": "Staged"
+			},
+			{
+				"command": "staged.setUpImports",
+				"title": "Set Up Imports",
 				"category": "Staged"
 			},
 			{
@@ -854,6 +859,10 @@
 					"when": "staged.hasSession"
 				},
 				{
+					"command": "staged.setUpImports",
+					"when": "staged.hasSession"
+				},
+				{
 					"command": "staged.runOnProposal",
 					"when": "staged.hasSession"
 				},
@@ -1052,6 +1061,11 @@
 					"command": "staged.formatProposal",
 					"when": "view == staged.files && !staged.reversed",
 					"group": "3_run@1"
+				},
+				{
+					"command": "staged.setUpImports",
+					"when": "view == staged.files",
+					"group": "3_run@4"
 				},
 				{
 					"command": "staged.runOnProposal",
@@ -1503,7 +1517,7 @@
 		"package": "vsce package --no-dependencies"
 	},
 	"devDependencies": {
-		"@melchi/staged": "github:mdulc928/staged-diff#db668a7feeb33c75243339118ae5bf871a6fa9ed",
+		"@melchi/staged": "github:mdulc928/staged-diff#cc6321d64794030eb01efc20d97b27a1a2d0b966",
 		"@types/node": "^18.0.0",
 		"@types/vscode": "1.85.0",
 		"@vscode/vsce": "^4.1.1",

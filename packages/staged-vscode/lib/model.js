@@ -11,7 +11,7 @@ const { asOpened } = require('./lines');
 /** @typedef {{ref: string, commit: string}} Revision */
 /** @typedef {{path: string, original: string, status: string, summary: string, staged: string | null, workspace: string, added: number, removed: number}} ProposedFile */
 /** @typedef {{id: string, file: string, side: Side, comment: string, status: 'open' | 'resolved', current_start: number, current_end: number, outdated: boolean, created_at: number}} Feedback */
-/** @typedef {{session: string, workspace: string, branch: string | null, reverse: boolean, done_at: number | null, since: Revision | null, base: Revision | null, summary: string, intent: {text: string, refs: string[]}, files: ProposedFile[], comments: Feedback[], undo: {target: string, paths: string[]} | null}} LoadedSession */
+/** @typedef {{session: string, workspace: string, branch: string | null, reverse: boolean, done_at: number | null, since: Revision | null, base: Revision | null, summary: string, intent: {text: string, refs: string[]}, files: ProposedFile[], comments: Feedback[], undo: {target: string, paths: string[]} | null, sandbox_missing?: string[]}} LoadedSession */
 /** @typedef {{session: string, changes: number, branch: string | null, reverse: boolean, done_at: number | null, since: Revision | null, summary: string, intent: {text: string, refs: string[]}, open_comments: number}} SessionRow */
 /** @typedef {{path: string, version: string, binary: boolean, partial: boolean, hunks: Hunk[]}} FileDiff */
 /** @typedef {{file: ProposedFile, side: Side}} Place */

@@ -356,6 +356,57 @@ exports.run = async () => {
 				await model.request('undo', { yes: true });
 				assert.ok(fs.existsSync(path.join(repo, 'added.txt')));
 			}
+		],
+		[
+			'offers to set up imports, which clears their errors',
+			async () => {
+				fs.mkdirSync(path.join(repo, 'node_modules/pkg'), { recursive: true });
+				fs.writeFileSync(
+					path.join(repo, 'node_modules/pkg/index.d.ts'),
+					'export const a: number;\n'
+				);
+				fs.writeFileSync(path.join(repo, 'tsconfig.json'), '{"compilerOptions":{"strict":true}}\n');
+				fs.writeFileSync(path.join(repo, 'src/util.ts'), 'export const b = 1;\n');
+				const { staging: folder } = JSON.parse(
+					execFileSync(cli, ['init', 'imports', '--json'], { cwd: repo, encoding: 'utf8' })
+				);
+				fs.mkdirSync(path.join(folder, 'src'));
+				const app = path.join(folder, 'src/app.ts');
+				fs.writeFileSync(
+					app,
+					"import { a } from 'pkg';\nimport { b } from './util';\nexport const c: number = a + b;\n"
+				);
+				const unresolved = () =>
+					vscode.languages
+						.getDiagnostics(vscode.Uri.file(app))
+						.filter((item) => item.message.includes('Cannot find module')).length;
+				const offers = [];
+				/** @type {(answer: string) => void} */
+				let accept = () => {};
+				const answer = new Promise((resolve) => (accept = resolve));
+				const ask = vscode.window.showInformationMessage;
+				vscode.window.showInformationMessage = /** @type {any} */ (
+					async (message, ...rest) => {
+						if (rest.includes('Set Up Imports')) offers.push(message);
+						return rest.includes('Set Up Imports') ? answer : undefined;
+					}
+				);
+				try {
+					await model.choose('imports');
+					assert.deepEqual(offers, []); // nothing is red until a staged file is open
+					await vscode.window.showTextDocument(vscode.Uri.file(app));
+					await until('the import errors', () => unresolved() === 2);
+					await until('the offer', () => offers.length === 1);
+					await model.refresh();
+					assert.equal(offers.length, 1); // once per session
+					accept('Set Up Imports');
+					await until('the setup', () => model.session.sandbox_missing.length === 0);
+					assert.deepEqual(paths(), ['src/app.ts']);
+					await until('the errors to clear', () => unresolved() === 0);
+				} finally {
+					vscode.window.showInformationMessage = ask;
+				}
+			}
 		]
 	]);
 	Object.assign(vscode.window, originals);
