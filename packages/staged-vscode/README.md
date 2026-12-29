@@ -12,7 +12,8 @@ Review the changes an agent staged with [`/stage`](https://github.com/mdulc928/s
 - **Sessions**: the sidebar lists this worktree's sessions by the request behind them. Open one to see its intent, references, summary and files, and go back with **All Sessions** at the top. Lists in an intent are shown as lists, whether written as Markdown or as "topic: one; two; three". The status bar switches too. Everything refreshes when the agent changes the session.
 - **Mark as done**: finish a session and choose whether to keep it, clear its proposals or delete it. Done sessions move to their own group and can be reopened.
 - **Tree or status**: show a session's files as a folder tree or grouped by status, as `t` does in `staged tui`.
-- **Summaries**: expand a file or session to read its summary, or use **Show Summaries** to expand them all.
+- **Summaries**: **File Summary** shows what changes in the file you selected or have open. **Show Intent and Summaries** opens all of them on one page.
+- **Session ID**: it is at the top of the **Session** panel, with **Copy** next to it. **Copy Session ID** is also in the menu of each session in the list.
 - **Check and format**: **Check Proposal** runs the project's linters and type checkers on the staged files and lists what they find in the Problems panel. **Format Proposal** runs its formatter. **Run Command on Proposal…** runs your tests, or anything else, in a throwaway copy with the proposal applied.
 - **Intent and summaries**: edit them like files; saving writes them to the session.
 - **Your own changes**: start a session, add a file from the explorer, propose deleting or renaming one, or bring your git changes in.

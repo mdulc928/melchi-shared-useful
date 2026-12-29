@@ -1,8 +1,7 @@
 // The views in the Staged sidebar: the list of sessions, and one session's files and feedback.
 const path = require('node:path');
 const vscode = require('vscode');
-const { folderTree, sessionName, wrap } = require('./lines');
-const { blocks } = require('./overview');
+const { folderTree, sessionName } = require('./lines');
 
 /** @typedef {import('./model').Model} Model */
 /** @typedef {import('./model').ProposedFile} ProposedFile */
@@ -11,7 +10,6 @@ const { blocks } = require('./overview');
 /** @typedef {{group: string, files: ProposedFile[]}} StatusGroup */
 /** @typedef {import('./lines').Folder<ProposedFile>} Folder */
 /** @typedef {{done: SessionRow[]}} DoneGroup */
-/** @typedef {{note: string, icon?: string, link?: string}} Note one row of text under a file or session */
 /** @typedef {{commentsOn: string, comments: Feedback[]}} FeedbackGroup */
 
 /** Theme colour and icon per status, as in the CLI's own output. */
@@ -40,52 +38,8 @@ const lineRange = (comment) =>
 		: `L${comment.current_start}–${comment.current_end}`;
 
 /**
- * Text as rows; the first carries the icon.
- * @param {string} text
- * @param {string} icon
- * @returns {Note[]}
- */
-const notes = (text, icon) =>
-	blocks(text)
-		.flatMap((block) =>
-			wrap((block.kind === 'item' ? '• ' : '') + block.text.replace(/`([^`]+)`/g, '$1'))
-		)
-		.map((note, index) => ({ note, icon: index ? 'blank' : icon }));
-
-/** @param {Note} element */
-function noteItem({ note, icon, link }) {
-	const item = new vscode.TreeItem('');
-	item.description = note; // Dimmed, so names stand out from the text under them.
-	item.tooltip = note;
-	if (icon)
-		item.iconPath = new vscode.ThemeIcon(icon, new vscode.ThemeColor('descriptionForeground'));
-	if (link)
-		item.command = {
-			command: 'vscode.open',
-			title: 'Open Link',
-			arguments: [vscode.Uri.parse(link)]
-		};
-	return item;
-}
-
-/**
- * Expanded when details are on. The state is part of the ID because VS Code remembers what each ID was last.
- * @param {vscode.TreeItem} item
- * @param {string} id
- * @param {boolean} hasNotes
- * @param {boolean} details
- */
-function withDetails(item, id, hasNotes, details) {
-	item.id = `${id}${details ? ':details' : ''}`;
-	if (hasNotes)
-		item.collapsibleState = details
-			? vscode.TreeItemCollapsibleState.Expanded
-			: vscode.TreeItemCollapsibleState.Collapsed;
-}
-
-/**
  * This worktree's sessions by intent: open ones first, finished ones in a group of their own.
- * @implements {vscode.TreeDataProvider<SessionRow | DoneGroup | Note>}
+ * @implements {vscode.TreeDataProvider<SessionRow | DoneGroup>}
  */
 class SessionsTree {
 	/** @param {Model} model */
@@ -94,7 +48,7 @@ class SessionsTree {
 		this.onDidChangeTreeData = /** @type {vscode.Event<any>} */ (model.onDidChange);
 	}
 
-	/** @param {SessionRow | DoneGroup | Note} [element] */
+	/** @param {SessionRow | DoneGroup} [element] */
 	getChildren(element) {
 		if (!element) {
 			const done = this.model.sessions.filter((row) => row.done_at !== null);
@@ -103,31 +57,11 @@ class SessionsTree {
 				...(done.length ? [{ done }] : [])
 			];
 		}
-		if ('done' in element) return element.done;
-		return 'session' in element ? this.notes(element) : [];
+		return 'done' in element ? element.done : [];
 	}
 
-	/**
-	 * The full intent, which the label cuts short, then references and summary.
-	 * @param {SessionRow} row
-	 * @returns {Note[]}
-	 */
-	notes(row) {
-		const intent = row.intent.text.trim();
-		return [
-			...(intent ? notes(intent, 'target') : []),
-			...row.intent.refs.map((ref) => ({
-				note: ref,
-				icon: 'link',
-				link: /^https?:/.test(ref) ? ref : undefined
-			})),
-			...(row.summary.trim() ? notes(row.summary, 'note') : [])
-		];
-	}
-
-	/** @param {SessionRow | DoneGroup | Note} element */
+	/** @param {SessionRow | DoneGroup} element */
 	getTreeItem(element) {
-		if ('note' in element) return noteItem(element);
 		if ('done' in element) {
 			const item = new vscode.TreeItem('Done', vscode.TreeItemCollapsibleState.Collapsed);
 			item.id = 'done';
@@ -146,7 +80,7 @@ class SessionsTree {
 		} = element;
 		const current = session === this.model.session?.session;
 		const item = new vscode.TreeItem(sessionName(element));
-		withDetails(item, 'session:' + session, this.notes(element).length > 0, this.model.details);
+		item.id = 'session:' + session;
 		item.description = [
 			`${changes} file${changes === 1 ? '' : 's'}`,
 			open && `● ${open}`,
@@ -178,7 +112,7 @@ class SessionsTree {
 
 /**
  * Proposed files, grouped by status in the order the CLI lists them or as a folder tree.
- * @implements {vscode.TreeDataProvider<StatusGroup | Folder | ProposedFile | Note>}
+ * @implements {vscode.TreeDataProvider<StatusGroup | Folder | ProposedFile>}
  */
 class FilesTree {
 	/** @param {Model} model */
@@ -187,12 +121,11 @@ class FilesTree {
 		this.onDidChangeTreeData = /** @type {vscode.Event<any>} */ (model.onDidChange);
 	}
 
-	/** @param {StatusGroup | Folder | ProposedFile | Note} [element] */
+	/** @param {StatusGroup | Folder | ProposedFile} [element] */
 	getChildren(element) {
 		if (element) {
 			if ('files' in element) return element.files;
-			if ('folder' in element) return element.children;
-			return 'summary' in element ? notes(element.summary, 'note') : [];
+			return 'folder' in element ? element.children : [];
 		}
 		const files = this.model.session?.files || [];
 		/** @type {StatusGroup[]} */
@@ -219,9 +152,8 @@ class FilesTree {
 		return { open, shown: [added && `+${added}`, removed && `−${removed}`, open && `● ${open}`] };
 	}
 
-	/** @param {StatusGroup | Folder | ProposedFile | Note} element */
+	/** @param {StatusGroup | Folder | ProposedFile} element */
 	getTreeItem(element) {
-		if ('note' in element) return noteItem(element);
 		if ('files' in element || 'folder' in element) {
 			const [label, id, files] =
 				'files' in element
@@ -239,7 +171,7 @@ class FilesTree {
 		const { open, shown } = this.counts([element]);
 		const folder = path.posix.dirname(file);
 		const item = new vscode.TreeItem(path.posix.basename(file));
-		withDetails(item, 'file:' + file, Boolean(summary.trim()), this.model.details);
+		item.id = 'file:' + file;
 		item.description = [...shown, !this.model.tree && folder !== '.' && folder]
 			.filter(Boolean)
 			.join('  ');

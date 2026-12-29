@@ -8,7 +8,7 @@ const { Inline, plainEditors } = require('./lib/inline');
 const { hunkBeside, mapLine, selectedLines, sessionGroups, sessionName } = require('./lib/lines');
 const { runCli } = require('./lib/cli');
 const { Model } = require('./lib/model');
-const { overview } = require('./lib/overview');
+const { fileSummary, overview } = require('./lib/overview');
 const { agents, setUp } = require('./lib/setup');
 const { TEXT, Texts } = require('./lib/texts');
 const { Tools } = require('./lib/tools');
@@ -108,14 +108,60 @@ function activate(context) {
 	let seen;
 	let quiet = 0;
 
-	/** @type {vscode.WebviewView | undefined} */
-	let overviewView;
-	/** Writes the Session panel. A native view shows text without line breaks, so this one is a page. */
-	const showOverview = () => {
-		if (!overviewView) return;
-		const page = overview(model.session, model.sessions.length);
-		// Assigning the page again would scroll it back to the top.
-		if (overviewView.webview.html !== page) overviewView.webview.html = page;
+	/**
+	 * A view of text as a page: a native view cuts each row of text short instead of wrapping it.
+	 * @param {string} id
+	 * @param {string[]} commands those its links may run
+	 * @param {() => string} html
+	 */
+	const panel = (id, commands, html) => {
+		/** @type {vscode.WebviewView | undefined} */
+		let shown;
+		const draw = () => {
+			const page = html();
+			// Assigning the page again would scroll it back to the top.
+			if (shown && shown.webview.html !== page) shown.webview.html = page;
+		};
+		context.subscriptions.push(
+			vscode.window.registerWebviewViewProvider(id, {
+				resolveWebviewView: (view) => {
+					shown = view;
+					view.webview.options = { enableCommandUris: commands, localResourceRoots: [] };
+					view.onDidDispose(() => {
+						if (shown === view) shown = undefined;
+					});
+					draw();
+				}
+			})
+		);
+		return { draw, page: () => shown?.webview.html };
+	};
+	const sessionPanel = panel(
+		'staged.overview',
+		['staged.showSessions', 'staged.copySessionId'],
+		() => overview(model.session, model.sessions.length)
+	);
+	/** Path of the file last selected in the list or opened in an editor. @type {string | undefined} */
+	let reading;
+	const summaryPanel = panel('staged.summary', [], () =>
+		fileSummary(reading === undefined ? undefined : model.file(reading))
+	);
+	/** @param {ProposedFile | undefined} file */
+	const read = (file) => {
+		if (file) reading = file.path;
+		summaryPanel.draw();
+	};
+
+	/** The proposed file the active tab shows, if any. */
+	const shownFile = () => {
+		const tab = vscode.window.tabGroups.activeTabGroup.activeTab?.input;
+		const uris =
+			tab instanceof vscode.TabInputTextDiff
+				? [tab.modified, tab.original]
+				: tab instanceof vscode.TabInputText
+					? [tab.uri]
+					: [];
+		return uris.map((uri) => model.place(uri)).find(Boolean)?.file;
 	};
 
 	/** Redraws everything that depends on open editors. */
@@ -144,7 +190,6 @@ function activate(context) {
 			canUndo: Boolean(session?.undo),
 			openFeedback: open > 0,
 			page: model.page,
-			details: model.details,
 			tree: model.tree,
 			sessionDone: Boolean(session?.done_at),
 			reversed: Boolean(session?.reverse),
@@ -167,7 +212,9 @@ function activate(context) {
 			]
 				.filter(Boolean)
 				.join(' · ') || undefined;
-		showOverview();
+		sessionPanel.draw();
+		// A reload must not swap out the file being read.
+		read(reading !== undefined && model.file(reading) ? undefined : shownFile());
 		feedbackView.badge = open ? { value: open, tooltip: `${open} open` } : undefined;
 		const pending = session?.files.filter((file) => file.status !== 'APPLIED').length || 0;
 		status.text = `$(diff-multiple) ${session ? sessionName(session, 24) : 'staged'} · ${pending}${open ? ` $(comment) ${open}` : ''}`;
@@ -279,21 +326,13 @@ function activate(context) {
 			const file = model.file(String(from.path));
 			if (file) return file;
 		}
-		const tab = vscode.window.tabGroups.activeTabGroup.activeTab?.input;
 		// While a comment box has focus it is the active editor, so fall back to the file its tab shows.
-		const shown =
-			tab instanceof vscode.TabInputTextDiff
-				? [tab.modified, tab.original]
-				: tab instanceof vscode.TabInputText
-					? [tab.uri]
-					: [];
-		const uris =
+		const file =
 			from instanceof vscode.Uri
-				? [from]
-				: [vscode.window.activeTextEditor?.document.uri, ...shown];
-		const place = uris.map((uri) => model.place(uri)).find(Boolean);
-		if (!place) throw new Error('This is not a proposed file in the staged session.');
-		return place.file;
+				? model.place(from)?.file
+				: model.place(vscode.window.activeTextEditor?.document.uri)?.file || shownFile();
+		if (!file) throw new Error('This is not a proposed file in the staged session.');
+		return file;
 	};
 
 	/**
@@ -518,8 +557,11 @@ function activate(context) {
 		openSession: (from) => model.choose(sessionOf(from).session),
 		viewAsTree: () => model.setTree(true),
 		viewByStatus: () => model.setTree(false),
-		showDetails: () => model.setDetails(true),
-		hideDetails: () => model.setDetails(false),
+		copySessionId: async (from) => {
+			const { session } = sessionOf(from);
+			await vscode.env.clipboard.writeText(session);
+			vscode.window.setStatusBarMessage(`$(check) Copied session ID ${session}`, 3000);
+		},
 		markDone: async (from) => {
 			const row = sessionOf(from);
 			const id = row.session;
@@ -794,19 +836,11 @@ function activate(context) {
 		filesView,
 		feedbackView,
 		model.onDidChange(update),
-		vscode.window.registerWebviewViewProvider('staged.overview', {
-			resolveWebviewView: (view) => {
-				overviewView = view;
-				view.webview.options = {
-					enableCommandUris: ['staged.showSessions'],
-					localResourceRoots: []
-				};
-				view.onDidDispose(() => {
-					if (overviewView === view) overviewView = undefined;
-				});
-				showOverview();
-			}
+		filesView.onDidChangeSelection(({ selection: [row] }) => {
+			if (row && 'path' in row) read(row);
 		}),
+		vscode.window.tabGroups.onDidChangeTabs(() => read(shownFile())),
+		vscode.window.tabGroups.onDidChangeTabGroups(() => read(shownFile())),
 		vscode.workspace.registerFileSystemProvider(TEXT, texts, { isCaseSensitive: true }),
 		vscode.languages.registerCodeLensProvider({ scheme: 'file' }, inline),
 		vscode.workspace.registerTextDocumentContentProvider(EMPTY, {
@@ -842,7 +876,16 @@ function activate(context) {
 		})
 	);
 	const ready = model.refresh();
-	return { model, comments, inline, trees, tools, ready, page: () => overviewView?.webview.html };
+	return {
+		model,
+		comments,
+		inline,
+		trees,
+		tools,
+		ready,
+		page: sessionPanel.page,
+		summary: summaryPanel.page
+	};
 }
 
 /**

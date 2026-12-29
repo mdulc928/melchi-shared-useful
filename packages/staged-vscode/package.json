@@ -2,7 +2,7 @@
 	"name": "staged-vscode",
 	"displayName": "Staged",
 	"description": "Review, comment on and apply staged agent proposals inside VS Code.",
-	"version": "0.4.1",
+	"version": "0.5.0",
 	"publisher": "melchi",
 	"license": "MIT",
 	"private": true,
@@ -105,16 +105,10 @@
 				"icon": "$(list-flat)"
 			},
 			{
-				"command": "staged.showDetails",
-				"title": "Show Summaries",
+				"command": "staged.copySessionId",
+				"title": "Copy Session ID",
 				"category": "Staged",
-				"icon": "$(expand-all)"
-			},
-			{
-				"command": "staged.hideDetails",
-				"title": "Hide Summaries",
-				"category": "Staged",
-				"icon": "$(collapse-all)"
+				"icon": "$(copy)"
 			},
 			{
 				"command": "staged.refresh",
@@ -515,6 +509,13 @@
 					"initialSize": 5
 				},
 				{
+					"id": "staged.summary",
+					"name": "File Summary",
+					"type": "webview",
+					"when": "staged.page == session",
+					"initialSize": 2
+				},
+				{
 					"id": "staged.feedback",
 					"name": "Feedback",
 					"when": "staged.page == session",
@@ -803,12 +804,8 @@
 					"when": "staged.hasSession && staged.sessionDone"
 				},
 				{
-					"command": "staged.showDetails",
-					"when": "!staged.details"
-				},
-				{
-					"command": "staged.hideDetails",
-					"when": "staged.details"
+					"command": "staged.copySessionId",
+					"when": "staged.hasSession"
 				},
 				{
 					"command": "staged.viewAsTree",
@@ -947,16 +944,6 @@
 					"group": "navigation@1"
 				},
 				{
-					"command": "staged.showDetails",
-					"when": "view =~ /^staged\\.(files|sessions)$/ && !staged.details",
-					"group": "navigation@2"
-				},
-				{
-					"command": "staged.hideDetails",
-					"when": "view =~ /^staged\\.(files|sessions)$/ && staged.details",
-					"group": "navigation@2"
-				},
-				{
 					"command": "staged.applyAll",
 					"when": "view == staged.files",
 					"group": "navigation@3"
@@ -984,7 +971,7 @@
 				{
 					"command": "staged.showSummary",
 					"when": "view == staged.files",
-					"group": "1_session@0"
+					"group": "navigation@2"
 				},
 				{
 					"command": "staged.undo",
@@ -1237,6 +1224,11 @@
 					"command": "staged.editIntent",
 					"when": "view == staged.sessions && viewItem =~ /^session/",
 					"group": "1_open@2"
+				},
+				{
+					"command": "staged.copySessionId",
+					"when": "view == staged.sessions && viewItem =~ /^session/",
+					"group": "1_open@3"
 				},
 				{
 					"command": "staged.renameFile",

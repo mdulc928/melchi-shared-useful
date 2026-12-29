@@ -229,27 +229,6 @@ function folderTree(files) {
 }
 
 /**
- * Breaks text into rows of whole words, for tree views, which never wrap a label.
- * @param {string} text
- * @param {number} [width]
- */
-function wrap(text, width = 34) {
-	/** @type {string[]} */
-	const rows = [];
-	for (const line of text.split('\n').filter((item) => item.trim())) {
-		let row = '';
-		for (const word of line.trim().split(/\s+/)) {
-			if (row && row.length + 1 + word.length > width) {
-				rows.push(row);
-				row = word;
-			} else row = row ? `${row} ${word}` : word;
-		}
-		rows.push(row);
-	}
-	return rows;
-}
-
-/**
  * What a session is called in the UI: the request behind it, else its summary, else its ID. Names are plain text, so
  * the backticks around code go.
  * @param {{session: string, summary: string, intent: {text: string}}} session
@@ -298,7 +277,6 @@ function sessionGroups(sessions, current) {
 
 module.exports = {
 	folderTree,
-	wrap,
 	sessionName,
 	sessionGroups,
 	extent,

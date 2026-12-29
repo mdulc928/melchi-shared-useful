@@ -15,7 +15,7 @@ exports.run = async () => {
 	const extension = /** @type {vscode.Extension<any>} */ (
 		vscode.extensions.getExtension('melchi.staged-vscode')
 	);
-	const { model, comments, inline, trees, ready, page } = await extension.activate();
+	const { model, comments, inline, trees, ready, page, summary } = await extension.activate();
 	await ready;
 	const run = (name, ...args) => vscode.commands.executeCommand('staged.' + name, ...args);
 	const lenses = async () =>
@@ -342,7 +342,7 @@ exports.run = async () => {
 			}
 		],
 		[
-			'lists sessions by intent and shows summaries on demand',
+			"lists sessions by intent, copies an ID and shows the open file's summary",
 			async () => {
 				const { sessions, files } = trees;
 				await run('showSessions');
@@ -359,19 +359,17 @@ exports.run = async () => {
 						.getChildren()
 						.flatMap((group) => files.getChildren(group))
 						.find((item) => item.path === 'src/stats.py');
-				const state = () => files.getTreeItem(file()).collapsibleState;
-				assert.equal(state(), vscode.TreeItemCollapsibleState.Collapsed);
-				assert.equal(
-					files
-						.getChildren(file())
-						.map((item) => item.note)
-						.join(' '),
-					'Use sum() and return 0.0 for no items.'
+				for (const item of [sessions.getTreeItem(row()), files.getTreeItem(file())])
+					assert.equal(item.collapsibleState, vscode.TreeItemCollapsibleState.None);
+				await run('copySessionId', row());
+				assert.equal(await vscode.env.clipboard.readText(), 'first');
+				await vscode.commands.executeCommand('staged.summary.focus');
+				await run('openDiff', file());
+				await until('the summary', () =>
+					summary()?.includes('<p>Use sum() and return 0.0 for no items.</p>')
 				);
-				await run('showDetails');
-				assert.equal(state(), vscode.TreeItemCollapsibleState.Expanded);
-				await run('hideDetails');
-				assert.equal(state(), vscode.TreeItemCollapsibleState.Collapsed);
+				await run('openDiff', model.file('src/new.py'));
+				await until('the other file', () => summary()?.includes('No summary for this file.'));
 			}
 		],
 		[
@@ -450,6 +448,7 @@ exports.run = async () => {
 					page()?.includes('Make the stats helpers tolerate empty input.')
 				);
 				assert.match(page(), /All Sessions <span>2</);
+				assert.match(page(), /<code>first<\/code>/);
 				await model.choose('second');
 				await until('the other session', () => page()?.includes('No intent or summary yet.'));
 				await model.choose('first');

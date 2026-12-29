@@ -1,4 +1,5 @@
-// The Session panel: the way back to all sessions, then what was asked and what the proposal does, laid out to read.
+// The sidebar's pages of text. Session: the way back to all sessions, the session's ID, what was asked and what the
+// proposal does. File Summary: what changes in one file.
 
 /** @typedef {{kind: 'text' | 'item' | 'heading', text: string}} Block one paragraph, list item or heading */
 
@@ -144,7 +145,8 @@ a { color: var(--vscode-textLink-foreground); text-decoration: none; }
 a:hover { text-decoration: underline; }
 a:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: 2px; }
 .back { display: inline-block; margin-bottom: 4px; }
-.back span, h2 { color: var(--vscode-descriptionForeground); }
+.id { margin-bottom: 0; }
+.back span, .id, h2 { color: var(--vscode-descriptionForeground); }
 h2 { margin: 10px 0 3px; font-size: 0.85em; font-weight: 600; }
 h3 { margin: 8px 0 3px; font-size: 1em; font-weight: 600; }
 p { margin: 0 0 6px; }
@@ -155,8 +157,24 @@ code { font: 0.92em var(--vscode-editor-font-family); color: var(--vscode-textPr
 `;
 
 /**
- * The panel as a page. It has no scripts: its one button is a command link.
- * @param {{intent: {text: string, refs: string[]}, summary: string} | undefined} session
+ * A panel as a page. It has no scripts: its buttons are command links.
+ * @param {string} body
+ */
+const page = (body) => `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
+<style>${STYLE}</style>
+</head>
+<body>
+${body}
+</body>
+</html>`;
+
+/**
+ * The Session panel.
+ * @param {{session: string, intent: {text: string, refs: string[]}, summary: string} | undefined} session
  * @param {number} count how many sessions there are
  */
 function overview(session, count) {
@@ -169,18 +187,30 @@ function overview(session, count) {
 		],
 		['Summary', html(session?.summary || '')]
 	].filter(([, body]) => body);
-	return `<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
-<style>${STYLE}</style>
-</head>
-<body>
-<a class="back" href="command:staged.showSessions">← All Sessions <span>${count}</span></a>
-${sections.map(([title, body]) => `<h2>${title}</h2>${body}`).join('\n') || '<p>No intent or summary yet.</p>'}
-</body>
-</html>`;
+	const id =
+		session &&
+		`<p class="id">ID <code>${escaped(session.session)}</code> <a href="command:staged.copySessionId" title="Copy Session ID">Copy</a></p>`;
+	return page(
+		[
+			`<a class="back" href="command:staged.showSessions">← All Sessions <span>${count}</span></a>`,
+			id,
+			...sections.map(([title, body]) => `<h2>${title}</h2>${body}`),
+			!sections.length && '<p>No intent or summary yet.</p>'
+		]
+			.filter(Boolean)
+			.join('\n')
+	);
 }
 
-module.exports = { blocks, linkName, overview };
+/**
+ * The File Summary panel.
+ * @param {{path: string, summary: string} | undefined} file
+ */
+function fileSummary(file) {
+	if (!file) return page('<p>Select a file to read what changes in it.</p>');
+	return page(
+		`<h2>${escaped(file.path)}</h2>\n${html(file.summary) || '<p>No summary for this file.</p>'}`
+	);
+}
+
+module.exports = { blocks, fileSummary, linkName, overview };

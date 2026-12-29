@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
-const { blocks, linkName, overview } = require('../lib/overview');
+const { blocks, fileSummary, linkName, overview } = require('../lib/overview');
 
 /** Blocks as short rows: `- ` for an item, `# ` for a heading. */
 const rows = (text) =>
@@ -56,6 +56,7 @@ test('names links to requests and issues', () => {
 test('writes text into the page without letting it add markup', () => {
 	const page = overview(
 		{
+			session: 'fix-<b>',
 			intent: {
 				text: '<img src=x> `a<b` **now** see https://example.com/a?b=1&c="x.',
 				refs: ['javascript:alert(1)', 'command:staged.applyAll', 'https://github.com/a/b/issues/3']
@@ -69,10 +70,19 @@ test('writes text into the page without letting it add markup', () => {
 	assert.match(page, /<a href="https:\/\/example\.com\/a\?b=1&#38;c="/);
 	assert.deepEqual(
 		[...page.matchAll(/href="([a-z]+:[^"]{0,20})/g)].map((found) => found[1].split(/[/.]/)[0]),
-		['command:staged', 'https:', 'https:']
+		['command:staged', 'command:staged', 'https:', 'https:']
 	);
+	assert.match(page, /<code>fix-&#60;b&#62;<\/code> <a href="command:staged\.copySessionId"/);
 	assert.doesNotMatch(page, /<h2>Summary/);
 	assert.match(overview(undefined, 0), /No intent or summary yet/);
+});
+
+test("shows one file's summary as text", () => {
+	const page = fileSummary({ path: 'src/<a>.js', summary: 'Use `sum()`\nfor totals.\n\n- one' });
+	assert.match(page, /<h2>src\/&#60;a&#62;\.js<\/h2>/);
+	assert.match(page, /<p>Use <code>sum\(\)<\/code> for totals\.<\/p><ul><li>one<\/li><\/ul>/);
+	assert.match(fileSummary({ path: 'a', summary: ' ' }), /No summary for this file/);
+	assert.match(fileSummary(undefined), /Select a file/);
 });
 
 test('a Markdown list loses the semicolons left from its sentence', () => {

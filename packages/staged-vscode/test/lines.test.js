@@ -12,8 +12,7 @@ const {
 	mapLine,
 	selectedLines,
 	sessionGroups,
-	sessionName,
-	wrap
+	sessionName
 } = require('../lib/lines');
 
 // Workspace a b c d e; staged A1 A2 b c x d (a replaced by two lines, x inserted before d, e removed).
@@ -145,12 +144,6 @@ test('names a session by its intent, then its summary, then its ID', () => {
 	assert.equal(sessionName({ session: 'abc', summary: ' ', intent: { text: '' } }), 'abc');
 	assert.equal(sessionName({ ...session, intent: { text: 'one two three' } }, 8), 'one two…');
 	assert.equal(sessionName({ ...session, intent: { text: 'Fix `a.ts`:\n- one' } }), 'Fix a.ts:');
-});
-
-test('wraps text into rows of whole words', () => {
-	assert.deepEqual(wrap('one two three\n\n  four', 7), ['one two', 'three', 'four']);
-	assert.deepEqual(wrap('unbreakable a', 4), ['unbreakable', 'a']);
-	assert.deepEqual(wrap(' '), []);
 });
 
 test('quotes a selection only when it is part of the line', () => {

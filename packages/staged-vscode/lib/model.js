@@ -17,10 +17,9 @@ const { asOpened } = require('./lines');
 /** @typedef {{file: ProposedFile, side: Side}} Place */
 /** @typedef {'starting' | 'ready' | 'failed' | 'noFolder'} State */
 
-/** Workspace state keys: the chosen session, the sidebar page, whether details are expanded, and whether files show as folders. */
+/** Workspace state keys: the chosen session, the sidebar page, and whether files show as folders. */
 const CHOSEN = 'staged.session';
 const PAGE = 'staged.page';
-const DETAILS = 'staged.details';
 const TREE = 'staged.tree';
 /** Workspace state key: by session, the files, folders or whole session whose annotations are off. */
 const HIDDEN = 'staged.hidden';
@@ -162,17 +161,6 @@ class Model {
 	/** @param {'sessions' | 'session'} page */
 	async show(page) {
 		await this.memory.update(PAGE, page);
-		this.changed.fire();
-	}
-
-	/** Whether summaries are listed under every file and session, or only under those opened one at a time. */
-	get details() {
-		return this.memory.get(DETAILS, false);
-	}
-
-	/** @param {boolean} on */
-	async setDetails(on) {
-		await this.memory.update(DETAILS, on);
 		this.changed.fire();
 	}
 
