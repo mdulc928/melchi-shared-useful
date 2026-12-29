@@ -358,6 +358,34 @@ class Tools {
 				const shell = process.platform === 'win32' ? 'cmd /c' : 'sh -c';
 				terminal(`exec -s ${session} ${shell} ${shellQuote(line.trim())}`);
 			},
+			setUpSandbox: async () => {
+				const { session } = this.session;
+				const { changed } = JSON.parse(
+					await host.cli(['sandbox', '--auto', '-s', session, '--json'])
+				);
+				await model.refresh();
+				vscode.window.showInformationMessage(
+					changed.length ? `Linked ${changed.join(', ')}.` : 'There is nothing to link.'
+				);
+			},
+			clearSandbox: async () => {
+				const { session } = this.session;
+				const sandbox = ['sandbox', '-s', session, '--json'];
+				/** @type {{entries: {path: string}[]}} */
+				const { entries } = JSON.parse(await host.cli(sandbox));
+				if (!entries.length) {
+					vscode.window.showInformationMessage('This session has no sandbox.');
+					return;
+				}
+				const answer = await vscode.window.showWarningMessage(
+					"Remove this session's sandbox? The proposal and the workspace stay as they are.",
+					{ modal: true, detail: entries.map((entry) => entry.path).join('\n') },
+					'Remove'
+				);
+				if (answer !== 'Remove') return;
+				await host.cli([...sandbox, '--clear']);
+				await model.refresh();
+			},
 			openTui: () => terminal(`tui -s ${this.session.session}`),
 			openNotes: async (from) => {
 				const { session } = host.sessionOf(from);

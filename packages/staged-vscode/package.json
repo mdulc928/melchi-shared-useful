@@ -2,7 +2,7 @@
 	"name": "staged-vscode",
 	"displayName": "Staged",
 	"description": "Review, comment on and apply staged agent proposals inside VS Code.",
-	"version": "0.8.0",
+	"version": "0.9.0",
 	"publisher": "melchi",
 	"license": "MIT",
 	"private": true,
@@ -380,8 +380,14 @@
 				"category": "Staged"
 			},
 			{
-				"command": "staged.setUpImports",
-				"title": "Set Up Imports",
+				"command": "staged.setUpSandbox",
+				"title": "Link Packages and Config",
+				"category": "Staged",
+				"enablement": "!staged.sandboxReady"
+			},
+			{
+				"command": "staged.clearSandbox",
+				"title": "Remove Sandbox…",
 				"category": "Staged"
 			},
 			{
@@ -672,7 +678,24 @@
 				"when": "editorTextFocus && staged.inline && resource in staged.resources"
 			}
 		],
+		"submenus": [
+			{
+				"id": "staged.sandbox",
+				"label": "Sandbox",
+				"icon": "$(package)"
+			}
+		],
 		"menus": {
+			"staged.sandbox": [
+				{
+					"command": "staged.setUpSandbox",
+					"group": "1_sandbox@1"
+				},
+				{
+					"command": "staged.clearSandbox",
+					"group": "1_sandbox@2"
+				}
+			],
 			"commandPalette": [
 				{
 					"command": "staged.openDiff",
@@ -859,7 +882,11 @@
 					"when": "staged.hasSession"
 				},
 				{
-					"command": "staged.setUpImports",
+					"command": "staged.setUpSandbox",
+					"when": "staged.hasSession"
+				},
+				{
+					"command": "staged.clearSandbox",
 					"when": "staged.hasSession"
 				},
 				{
@@ -1063,9 +1090,9 @@
 					"group": "3_run@1"
 				},
 				{
-					"command": "staged.setUpImports",
+					"submenu": "staged.sandbox",
 					"when": "view == staged.files",
-					"group": "3_run@4"
+					"group": "navigation@6"
 				},
 				{
 					"command": "staged.runOnProposal",

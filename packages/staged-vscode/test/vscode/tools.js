@@ -358,13 +358,11 @@ exports.run = async () => {
 			}
 		],
 		[
-			'offers to set up imports, which clears their errors',
+			'sets up a sandbox, which clears import errors, and removes it',
 			async () => {
 				fs.mkdirSync(path.join(repo, 'node_modules/pkg'), { recursive: true });
-				fs.writeFileSync(
-					path.join(repo, 'node_modules/pkg/index.d.ts'),
-					'export const a: number;\n'
-				);
+				const types = path.join(repo, 'node_modules/pkg/index.d.ts');
+				fs.writeFileSync(types, 'export const a: number;\n');
 				fs.writeFileSync(path.join(repo, 'tsconfig.json'), '{"compilerOptions":{"strict":true}}\n');
 				fs.writeFileSync(path.join(repo, 'src/util.ts'), 'export const b = 1;\n');
 				const { staging: folder } = JSON.parse(
@@ -380,32 +378,21 @@ exports.run = async () => {
 					vscode.languages
 						.getDiagnostics(vscode.Uri.file(app))
 						.filter((item) => item.message.includes('Cannot find module')).length;
-				const offers = [];
-				/** @type {(answer: string) => void} */
-				let accept = () => {};
-				const answer = new Promise((resolve) => (accept = resolve));
-				const ask = vscode.window.showInformationMessage;
-				vscode.window.showInformationMessage = /** @type {any} */ (
-					async (message, ...rest) => {
-						if (rest.includes('Set Up Imports')) offers.push(message);
-						return rest.includes('Set Up Imports') ? answer : undefined;
-					}
-				);
-				try {
-					await model.choose('imports');
-					assert.deepEqual(offers, []); // nothing is red until a staged file is open
-					await vscode.window.showTextDocument(vscode.Uri.file(app));
-					await until('the import errors', () => unresolved() === 2);
-					await until('the offer', () => offers.length === 1);
-					await model.refresh();
-					assert.equal(offers.length, 1); // once per session
-					accept('Set Up Imports');
-					await until('the setup', () => model.session.sandbox_missing.length === 0);
-					assert.deepEqual(paths(), ['src/app.ts']);
-					await until('the errors to clear', () => unresolved() === 0);
-				} finally {
-					vscode.window.showInformationMessage = ask;
-				}
+				await model.choose('imports');
+				await vscode.window.showTextDocument(vscode.Uri.file(app));
+				await until('the import errors', () => unresolved() === 2);
+				await run2('clearSandbox', []);
+				assert.equal(shown.at(-1), 'This session has no sandbox.');
+				await run2('setUpSandbox', []);
+				assert.equal(shown.at(-1), 'Linked node_modules, tsconfig.json.');
+				assert.deepEqual([model.session.sandbox_missing, paths()], [[], ['src/app.ts']]);
+				await until('the errors to clear', () => unresolved() === 0);
+				await run2('clearSandbox', [['modal', undefined]]);
+				assert.deepEqual(model.session.sandbox_missing, []);
+				await run2('clearSandbox', [['modal', 'Remove']]);
+				assert.equal(model.session.sandbox_missing.length, 2);
+				assert.ok(fs.existsSync(types)); // only the link went
+				assert.ok(fs.existsSync(app));
 			}
 		]
 	]);
