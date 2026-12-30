@@ -2,7 +2,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const vscode = require('vscode');
-const { Client, ServerError } = require('./client');
+const { Client, RequestError, ServerError } = require('./client');
 const { isHidden, setHidden } = require('./hidden');
 const { asOpened } = require('./lines');
 
@@ -55,6 +55,8 @@ class Model {
 		/** @type {Promise<void> | undefined} */
 		this.running = undefined;
 		this.again = false;
+		/** Why the last reload failed, if it did. @type {string | undefined} */
+		this.failure = undefined;
 		this.connect();
 	}
 
@@ -81,17 +83,37 @@ class Model {
 			return this.running;
 		}
 		this.running = (async () => {
-			do {
-				this.again = false;
-				await this.load();
-			} while (this.again);
-		})().finally(() => {
-			this.running = undefined;
-		});
+			try {
+				do {
+					this.again = false;
+					await this.load();
+				} while (this.again);
+			} finally {
+				// Cleared in the same step as the last check of `again`, so no call falls between the two.
+				this.running = undefined;
+			}
+		})();
 		return this.running;
 	}
 
-	/** One reload; failures become the `failed` state instead of a rejection. */
+	/** Asks for the sessions and the one to show. */
+	async fetch() {
+		if (!this.client) throw new Error('Open a folder first.');
+		const { sessions, active } = await this.client.request('sessions');
+		this.sessions = sessions;
+		/** @param {string | undefined} id */
+		const known = (id) => (this.sessions.some((row) => row.session === id) ? id : undefined);
+		// Stay on the session under review; an agent starting another one must not swap it out.
+		// The CLI falls back to a done session when nothing is open; here that is only shown when chosen.
+		const open = this.sessions.filter((row) => row.done_at === null).map((row) => row.session);
+		const id =
+			known(this.memory.get(CHOSEN)) ||
+			known(this.session?.session) ||
+			(open.includes(active) ? active : open[0]);
+		this.session = id ? await this.client.request('session', { session: id }) : undefined;
+	}
+
+	/** One reload; failures become `failure`, and the `failed` state when nothing can be shown. */
 	async load() {
 		try {
 			const before = this.command();
@@ -101,26 +123,22 @@ class Model {
 				this.state = 'noFolder';
 				this.session = undefined;
 			} else {
-				const { sessions, active } = await this.client.request('sessions');
-				this.sessions = sessions;
-				/** @param {string | undefined} id */
-				const known = (id) => (this.sessions.some((row) => row.session === id) ? id : undefined);
-				// Stay on the session under review; an agent starting another one must not swap it out.
-				// The CLI falls back to a done session when nothing is open; here that is only shown when chosen.
-				const open = this.sessions.filter((row) => row.done_at === null).map((row) => row.session);
-				const id =
-					known(this.memory.get(CHOSEN)) ||
-					known(this.session?.session) ||
-					(open.includes(active) ? active : open[0]);
-				this.session = id ? await this.client.request('session', { session: id }) : undefined;
+				await this.fetch().catch((error) => {
+					if (!(error instanceof RequestError)) throw error;
+					// The server may be older than the files: it keeps running when the CLI is updated.
+					this.log.info(`Restarting the server after: ${error.message}`);
+					this.connect();
+					return this.fetch();
+				});
 				this.state = 'ready';
 			}
+			this.failure = undefined;
 		} catch (error) {
 			this.log.error(String(error));
+			this.failure = /** @type {Error} */ (error).message;
 			if (error instanceof ServerError || !this.session) {
 				this.state = 'failed';
 				this.session = undefined;
-				this.failure = /** @type {Error} */ (error).message;
 			}
 		}
 		this.diffs.clear();
@@ -134,13 +152,19 @@ class Model {
 	}
 
 	/**
-	 * Loads a session and shows its page.
+	 * Loads a session and shows its page. Rejects, staying where it was, when the session cannot be loaded.
 	 * @param {string} id
 	 */
 	async choose(id) {
 		await this.memory.update(CHOSEN, id);
-		await this.memory.update(PAGE, 'session');
 		await this.refresh();
+		const loaded = this.session?.session;
+		// Another session may have been chosen meanwhile; that call reports for itself.
+		if (this.state === 'ready' && loaded !== id && this.memory.get(CHOSEN) === id) {
+			await this.memory.update(CHOSEN, loaded);
+			throw new Error(`Cannot open session ${id}: ${this.failure || 'it is gone.'}`);
+		}
+		await this.show('session');
 	}
 
 	/** Lets go of the loaded session, so the next reload picks an open one. */

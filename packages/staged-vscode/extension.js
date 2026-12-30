@@ -247,7 +247,7 @@ function activate(context) {
 			vscode.window
 				.showInformationMessage(`New staged session: ${sessionName(row)}`, 'Review')
 				.then((answer) => {
-					if (answer) model.choose(row.session);
+					if (answer) void vscode.commands.executeCommand('staged.openSession', row);
 				});
 		}
 	};

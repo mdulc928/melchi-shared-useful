@@ -4,6 +4,7 @@ const { execFileSync } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
 const vscode = require('vscode');
+const { RequestError } = require('../../lib/client');
 const { report, until } = require('./harness');
 
 exports.run = async () => {
@@ -24,6 +25,22 @@ exports.run = async () => {
 		) || [];
 	const read = (uri) => fs.readFileSync(uri.fsPath, 'utf8');
 	const original = read(stats);
+	/** The sidebar page and the loaded session. */
+	const shown = () => [model.page, model.session?.session];
+	/** Runs the command of a session's row, which may be in the Done group. */
+	const click = (id) => {
+		const rows = trees.sessions
+			.getChildren()
+			.flatMap((item) => ('done' in item ? trees.sessions.getChildren(item) : [item]));
+		const { command } = trees.sessions.getTreeItem(rows.find((row) => row.session === id));
+		return vscode.commands.executeCommand(command.command, ...command.arguments);
+	};
+	const setDone = (id, done) =>
+		execFileSync(
+			String(process.env.STAGED_TEST_CLI),
+			['done', '-s', id, ...(done ? [] : ['--reopen'])],
+			{ cwd: repo, env: process.env }
+		);
 
 	/** @type {[string, () => Promise<void>][]} */
 	const tests = [
@@ -493,6 +510,83 @@ exports.run = async () => {
 				assert.equal(files.getTreeItem(inside[0]).description, '+1'); // the row above already names the folder
 				await run('viewByStatus');
 				assert.equal(rows()[0][0], 'New file');
+			}
+		],
+		[
+			'opens a done session from the Done group, also during a refresh',
+			async () => {
+				assert.equal(model.session.session, 'first');
+				setDone('second', true);
+				await until('the done session', () =>
+					trees.sessions.getChildren().some((item) => item.done?.[0].session === 'second')
+				);
+				await run('showSessions');
+				await click('second');
+				assert.deepEqual(shown(), ['session', 'second']);
+				await vscode.commands.executeCommand('staged.overview.focus');
+				await until('its page', () => page()?.includes('<code>second</code>'));
+
+				await click('first');
+				await run('showSessions');
+				const running = model.refresh();
+				await click('second');
+				await running;
+				assert.deepEqual(shown(), ['session', 'second']);
+				await model.refresh();
+				assert.deepEqual(shown(), ['session', 'second']);
+				await click('first');
+			}
+		],
+		[
+			'opens a done session when the server is older than the files',
+			async () => {
+				await run('showSessions');
+				const old = model.client;
+				old.request = () =>
+					Promise.reject(new RequestError('Feedback comment status must be one of open.', 1));
+				await click('second');
+				assert.notEqual(model.client, old);
+				assert.deepEqual([...shown(), model.failure], ['session', 'second', undefined]);
+				old.dispose();
+				await click('first');
+			}
+		],
+		[
+			'says why a session cannot be opened instead of showing another one',
+			async () => {
+				await run('showSessions');
+				const [good, bad] = ['first', 'second'].map((id) =>
+					path.join(staging, '..', '..', id, 'feedback.json')
+				);
+				const [comment] = JSON.parse(fs.readFileSync(good, 'utf8')).comments;
+				fs.writeFileSync(
+					bad,
+					JSON.stringify({ version: 1, comments: [{ ...comment, status: 'later' }] })
+				);
+				const show = vscode.window.showErrorMessage;
+				/** @type {string[]} */
+				const errors = [];
+				vscode.window.showErrorMessage = /** @type {any} */ (
+					async (/** @type {string} */ message) => void errors.push(message)
+				);
+				try {
+					await click('second');
+				} finally {
+					vscode.window.showErrorMessage = show;
+					fs.rmSync(bad);
+				}
+				assert.deepEqual(shown(), ['sessions', 'first']);
+				assert.equal(errors.length, 1);
+				assert.match(errors[0], /^Cannot open session second: .*status must be one of/);
+				await model.refresh();
+				assert.deepEqual([...shown(), model.failure], ['sessions', 'first', undefined]);
+				await click('second');
+				assert.deepEqual(shown(), ['session', 'second']);
+				setDone('second', false);
+				await until('the reopened session', () =>
+					model.sessions.every((row) => row.done_at === null)
+				);
+				await click('first');
 			}
 		],
 		[
