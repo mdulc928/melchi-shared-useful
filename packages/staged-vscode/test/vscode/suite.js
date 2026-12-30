@@ -124,7 +124,7 @@ exports.run = async () => {
 			}
 		],
 		[
-			'comments on the proposal, copies, resolves and reopens',
+			'comments on the proposal, copies, and steps through addressing, resolved and open',
 			async () => {
 				const thread = comments.controller.createCommentThread(
 					staged,
@@ -141,11 +141,24 @@ exports.run = async () => {
 				const entry = await until('the saved thread', () => comments.threads.get('first/fb-1'));
 				await run('comment.copy', entry.thread.comments[0]);
 				assert.match(await vscode.env.clipboard.readText(), /Does \*\*sum\*\* accept generators/);
+				const { Collapsed, Expanded } = vscode.CommentThreadCollapsibleState;
+				await run('comment.address', entry.thread.comments[0]);
+				await until(
+					'the addressing thread',
+					() => entry.thread.comments[0].contextValue === 'feedbackAddressing'
+				);
+				assert.deepEqual(
+					[entry.thread.state, entry.thread.collapsibleState, entry.thread.comments[0].label],
+					[vscode.CommentThreadState.Unresolved, Expanded, 'addressing']
+				);
+				assert.equal(trees.files.counts([model.file('src/stats.py')]).open, 1);
 				await run('comment.resolve', entry.thread.comments[0]);
 				await until(
 					'the resolved thread',
 					() => entry.thread.state === vscode.CommentThreadState.Resolved
 				);
+				assert.equal(entry.thread.collapsibleState, Collapsed);
+				assert.equal(trees.files.counts([model.file('src/stats.py')]).open, 0);
 				await run('comment.reopen', entry.thread.comments[0]);
 				await until(
 					'the reopened thread',

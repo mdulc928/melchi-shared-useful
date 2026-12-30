@@ -4,6 +4,7 @@ const path = require('node:path');
 const vscode = require('vscode');
 const { CONFIRM, RequestError } = require('./lib/client');
 const { Comments } = require('./lib/comments');
+const { unresolved } = require('./lib/feedback');
 const { Inline, plainEditors } = require('./lib/inline');
 const { hunkBeside, mapLine, selectedLines, sessionGroups, sessionName } = require('./lib/lines');
 const { runCli } = require('./lib/cli');
@@ -185,7 +186,7 @@ function activate(context) {
 	/** Updates context keys, the status bar and the views after a reload. */
 	const update = () => {
 		const session = model.session;
-		const open = session?.comments.filter((comment) => comment.status === 'open').length || 0;
+		const open = unresolved(session?.comments || []).length;
 		/** @type {Record<string, unknown>} */
 		const keys = {
 			state: model.state,
@@ -773,6 +774,8 @@ function activate(context) {
 			comments.setMode(comment, vscode.CommentMode.Preview);
 			await model.refresh();
 		},
+		'comment.address': (comment) =>
+			change('comment.status', { id: comment.id, status: 'addressing' }),
 		'comment.resolve': (comment) => change('comment.resolve', { id: comment.id }),
 		'comment.reopen': (comment) => change('comment.resolve', { id: comment.id, resolved: false }),
 		'comment.delete': async (comment) => {

@@ -5,7 +5,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { test } = require('node:test');
-const { Client, PROTOCOL, ServerError } = require('../lib/client');
+const { Client, PROTOCOL, ServerError, UNKNOWN_METHOD } = require('../lib/client');
 const { CLI } = require('./cli');
 
 test(
@@ -102,5 +102,30 @@ done
 				.map((line) => JSON.parse(line).method);
 			assert.deepEqual(methods, ['hello']);
 		}
+	}
+);
+
+test(
+	'says when the CLI is too old for a request',
+	{ skip: process.platform === 'win32' },
+	async (t) => {
+		const base = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'staged-method-')));
+		t.after(() => fs.rmSync(base, { recursive: true, force: true }));
+		const command = path.join(base, 'cli');
+		fs.writeFileSync(
+			command,
+			`#!/bin/sh
+read -r line
+echo '{"jsonrpc":"2.0","id":1,"result":{"protocol":${PROTOCOL}}}'
+read -r line
+echo '{"jsonrpc":"2.0","id":2,"error":{"code":${UNKNOWN_METHOD},"message":"Unknown method: comment.status"}}'
+`,
+			{ mode: 0o755 }
+		);
+		const client = new Client({ command, cwd: base, log: () => {}, onChanged: () => {} });
+		await assert.rejects(client.request('comment.status', { id: 'fb-1', status: 'addressing' }), {
+			code: UNKNOWN_METHOD,
+			message: `The staged CLI at "${command}" is too old for this: it has no comment.status. Update it or set staged.path.`
+		});
 	}
 );

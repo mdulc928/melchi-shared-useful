@@ -1,5 +1,6 @@
 // Review comments, shown with VS Code's own comment widgets.
 const vscode = require('vscode');
+const { STATUSES } = require('./feedback');
 const { extent, focusedText, mapLine } = require('./lines');
 const { lineRange } = require('./trees');
 
@@ -110,6 +111,7 @@ class Comments {
 			entry.thread.dispose();
 			entry = undefined;
 		}
+		const status = STATUSES[comment.status];
 		const resolved = comment.status === 'resolved';
 		const thread = entry?.thread || this.controller.createCommentThread(uri, range, []);
 		const state = resolved
@@ -130,8 +132,8 @@ class Comments {
 			body: new vscode.MarkdownString(comment.comment),
 			mode: vscode.CommentMode.Preview,
 			author: { name: comment.id },
-			label: resolved ? 'resolved' : undefined,
-			contextValue: resolved ? 'feedbackResolved' : 'feedbackOpen',
+			label: status.label,
+			contextValue: status.contextValue,
 			timestamp: new Date(comment.created_at * 1000)
 		};
 		thread.comments = [body];

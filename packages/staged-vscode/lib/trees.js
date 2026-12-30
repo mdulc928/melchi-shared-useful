@@ -1,6 +1,7 @@
 // The views in the Staged sidebar: the list of sessions, and one session's files and feedback.
 const path = require('node:path');
 const vscode = require('vscode');
+const { STATUSES, unresolved } = require('./feedback');
 const { folderTree, sessionName } = require('./lines');
 
 /** @typedef {import('./model').Model} Model */
@@ -139,15 +140,15 @@ class FilesTree {
 	}
 
 	/**
-	 * Counts for one file or everything in a folder or group: added and removed lines, and open comments.
+	 * Counts for one file or everything in a folder or group: added and removed lines, and unresolved comments.
 	 * @param {ProposedFile[]} files
 	 */
 	counts(files) {
 		const paths = new Set(files.map((file) => file.path));
 		const added = files.reduce((sum, file) => sum + file.added, 0);
 		const removed = files.reduce((sum, file) => sum + file.removed, 0);
-		const open = (this.model.session?.comments || []).filter(
-			(c) => paths.has(c.file) && c.status === 'open'
+		const open = unresolved(this.model.session?.comments || []).filter((c) =>
+			paths.has(c.file)
 		).length;
 		return { open, shown: [added && `+${added}`, removed && `−${removed}`, open && `● ${open}`] };
 	}
@@ -238,17 +239,23 @@ class FeedbackTree {
 			if (!this.model.file(element.commentsOn)) item.description = 'not staged';
 			return item;
 		}
-		const resolved = element.status === 'resolved';
+		const status = STATUSES[element.status];
 		const item = new vscode.TreeItem(element.comment.split('\n')[0]);
 		item.id = element.id;
-		item.description = [element.id, lineRange(element), element.outdated && 'outdated']
+		item.description = [
+			element.id,
+			lineRange(element),
+			element.status === 'addressing' && status.label,
+			element.outdated && 'outdated'
+		]
 			.filter(Boolean)
 			.join(' · ');
 		item.tooltip = element.comment;
-		item.iconPath = resolved
-			? new vscode.ThemeIcon('pass', new vscode.ThemeColor('testing.iconPassed'))
-			: new vscode.ThemeIcon('comment');
-		item.contextValue = resolved ? 'feedbackResolved' : 'feedbackOpen';
+		item.iconPath = new vscode.ThemeIcon(
+			status.icon,
+			status.color ? new vscode.ThemeColor(status.color) : undefined
+		);
+		item.contextValue = status.contextValue;
 		item.command = {
 			command: 'staged.comment.reveal',
 			title: 'Go to Feedback',

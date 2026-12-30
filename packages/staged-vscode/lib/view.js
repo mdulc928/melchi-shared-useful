@@ -1,11 +1,9 @@
 // Tells `staged serve` what this window shows, so an agent can ask for it with `staged serve --view`.
 const vscode = require('vscode');
-const { RequestError } = require('./client');
+const { RequestError, UNKNOWN_METHOD } = require('./client');
 
 /** @typedef {import('./model').Model} Model */
 
-/** JSON-RPC's code for a method the server does not have. */
-const UNKNOWN_METHOD = -32601;
 /** How long the cursor has to rest before it is reported. */
 const REST_MS = 150;
 

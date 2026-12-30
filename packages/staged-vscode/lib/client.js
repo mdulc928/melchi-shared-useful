@@ -4,6 +4,8 @@ const readline = require('node:readline');
 
 /** Error code `staged serve` uses for a question the user must answer first. */
 const CONFIRM = 2;
+/** JSON-RPC's code for a method the server does not have. */
+const UNKNOWN_METHOD = -32601;
 /** The `staged serve` protocol this extension speaks. */
 const PROTOCOL = 1;
 
@@ -132,7 +134,15 @@ class Client {
 	 */
 	request(method, params = {}) {
 		if (!this.process) this.start();
-		return this.ready.then(() => this.send(method, params));
+		return this.ready
+			.then(() => this.send(method, params))
+			.catch((error) => {
+				if (!(error instanceof RequestError) || error.code !== UNKNOWN_METHOD) throw error;
+				throw new RequestError(
+					`The staged CLI at "${this.options.command}" is too old for this: it has no ${method}. Update it or set staged.path.`,
+					error.code
+				);
+			});
 	}
 
 	/**
@@ -154,4 +164,4 @@ class Client {
 	}
 }
 
-module.exports = { Client, RequestError, ServerError, CONFIRM, PROTOCOL };
+module.exports = { Client, RequestError, ServerError, CONFIRM, PROTOCOL, UNKNOWN_METHOD };
